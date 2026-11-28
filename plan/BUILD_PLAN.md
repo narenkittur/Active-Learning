@@ -150,7 +150,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 |---|---|---|---|---|
 | 0 | Foundations | — | laptop | ☑ |
 | 1 | Data pipeline | 0 | laptop | ☑ |
-| 2 | Model and training | 1 | laptop | ☐ |
+| 2 | Model and training | 1 | laptop | ☑ |
 | 3 | Scoring | 2 | laptop | ☐ |
 | 4 | Baselines and active-learning loop | 3 | laptop | ☐ |
 | 5 | Objective and naive greedy | 0 | laptop | ☐ |
@@ -276,10 +276,10 @@ Never used for probing (unseen-corruption tests):
 - **Reference ceiling (run once per seed):** train on initial + entire pool with true labels. Plotted as a dashed line.
 
 #### Tasks
-- [ ] `net.py`: `build_model(freeze, num_classes=10)` that always starts from fresh pretrained weights.
-- [ ] `train.py`: `train(model, dataset, cfg, seed, aug: bool) -> model, train_time_s`; `evaluate(model, dataset) -> {accuracy, macro_f1}`; a helper to evaluate on all 8 test sets.
-- [ ] Seeded data loader shuffling and augmentation (rng passed in; DataLoader workers seeded).
-- [ ] Device handling: CUDA if available, else CPU.
+- [x] `net.py`: `build_model(freeze, num_classes=10)` that always starts from fresh pretrained weights.
+- [x] `train.py`: `train(model, dataset, cfg, seed, aug: bool) -> model, train_time_s`; `evaluate(model, dataset) -> {accuracy, macro_f1}`; a helper to evaluate on all 8 test sets.
+- [x] Seeded data loader shuffling and augmentation (rng passed in; DataLoader workers seeded).
+- [x] Device handling: CUDA if available, else CPU.
 
 **Done when:** `freeze=all` on the 100 initial labels trains on the laptop CPU in a few minutes, and accuracy on `test_clean` is well above 10% (chance).
 
