@@ -1,0 +1,26 @@
+# data and results (live on Google Drive)
+data/
+results/
+*.zip
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# environments
+.venv/
+venv/
+env/
+
+# notebooks / editors / os
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local claude settings
+.claude/settings.local.json
+pytest-cache-files-*/

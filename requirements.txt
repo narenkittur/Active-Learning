@@ -1,0 +1,13 @@
+# Pin exact versions once the full pipeline works (Module 8).
+torch
+torchvision
+numpy
+scipy
+scikit-learn
+pandas
+matplotlib
+pyyaml
+tqdm
+pillow
+opencv-python-headless
+pytest
