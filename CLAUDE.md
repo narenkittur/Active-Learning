@@ -93,7 +93,7 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 ## Module status
 
 - [x] 0 Foundations
-- [ ] 1 Data pipeline
+- [x] 1 Data pipeline
 - [ ] 2 Model and training
 - [ ] 3 Scoring
 - [ ] 4 Baselines and active-learning loop

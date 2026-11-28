@@ -149,7 +149,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | # | Module | Depends on | Runs on | Status |
 |---|---|---|---|---|
 | 0 | Foundations | — | laptop | ☑ |
-| 1 | Data pipeline | 0 | laptop | ☐ |
+| 1 | Data pipeline | 0 | laptop | ☑ |
 | 2 | Model and training | 1 | laptop | ☐ |
 | 3 | Scoring | 2 | laptop | ☐ |
 | 4 | Baselines and active-learning loop | 3 | laptop | ☐ |
@@ -244,11 +244,11 @@ Never used for probing (unseen-corruption tests):
 - Strategies receive **only** images, scores and embeddings, never labels.
 
 #### Tasks
-- [ ] `prepare.py`: download, filter tomato, resize/crop, save `images.npy` + `labels.npy`, build stratified splits, build the manifest (pool + every test set's per-image corruption spec with seeds), and print split sizes and per-class counts.
-- [ ] `corruptions.py`: `brightness`, `gaussian_blur`, `occlusion`, `motion_blur`, `gaussian_noise`, plus `apply(img, spec)` where `spec = {type, severity, seed}` or `clean`. Expose `PROBING` (3 types × sev 1–3) and `HELD_OUT` lists.
-- [ ] `datasets.py`: `ImageSet(indices, specs, transform)`: load uint8, apply the corruption spec, then train-time transforms (if any), then ImageNet normalisation. Supports an optional on-the-fly corruption-augmentation hook (used in Module 2).
-- [ ] `oracle.py`: `Oracle(labels_for_pool)`, `reveal(indices)`, a query log, and no other public access to the labels.
-- [ ] A script or function that saves an image grid of every corruption × severity to `results/figures/corruption_grid.png`.
+- [x] `prepare.py`: download, filter tomato, resize/crop, save `images.npy` + `labels.npy`, build stratified splits, build the manifest (pool + every test set's per-image corruption spec with seeds), and print split sizes and per-class counts.
+- [x] `corruptions.py`: `brightness`, `gaussian_blur`, `occlusion`, `motion_blur`, `gaussian_noise`, plus `apply(img, spec)` where `spec = {type, severity, seed}` or `clean`. Expose `PROBING` (3 types × sev 1–3) and `HELD_OUT` lists.
+- [x] `datasets.py`: `ImageSet(indices, specs, transform)`: load uint8, apply the corruption spec, then train-time transforms (if any), then ImageNet normalisation. Supports an optional on-the-fly corruption-augmentation hook (used in Module 2).
+- [x] `oracle.py`: `Oracle(labels_for_pool)`, `reveal(indices)`, a query log, and no other public access to the labels.
+- [x] A script or function that saves an image grid of every corruption × severity to `results/figures/corruption_grid.png`.
 
 #### Tests
 - `test_corruptions.py`: same seed gives an identical output; a different seed gives a different output (for the randomised types); shape and dtype are preserved; outputs stay in [0, 255]; occlusion area is within ±2% of its target.
