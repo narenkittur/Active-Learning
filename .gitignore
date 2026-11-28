@@ -1,6 +1,6 @@
 # data and results (live on Google Drive)
-data/
-results/
+/data/
+/results/
 *.zip
 
 # python
