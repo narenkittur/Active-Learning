@@ -20,7 +20,7 @@ Failure-mode-aware active learning: batch selection as **budgeted monotone submo
 4. **The same settings for every strategy.** Splits, corruption parameters and training hyperparameters never change per strategy. No early stopping and no per-strategy tuning.
 5. **Splits are fixed.** `data/splits.json` is created once with `split_seed: 0` and never regenerated. The run seed controls training and random selection only.
 6. **Retrain from pretrained weights every round** (reset layer4 + fc). Do not fine-tune from the previous round's model.
-7. **Similarity must be non-negative:** `sim(y, s) = (1 + cos(e_y, e_s)) / 2`. Monotonicity and submodularity depend on this.
+7. **Similarity must be non-negative:** `sim(y, s) = (1 + cos(e'_y, e'_s)) / 2` on centred embeddings. Monotonicity and submodularity depend on this.
 8. **Corrupt before normalising.** Corruptions run on `uint8` images; ImageNet normalisation happens after.
 9. **Probing corruptions** (brightness, blur, occlusion at sev 1–3) are separate from **held-out** ones (sev 4, motion blur, Gaussian noise). The held-out ones are never used for scoring or augmentation.
 10. **Use the non-augmented PlantVillage release** (e.g. TFDS `plant_village`). Never use "New Plant Diseases Dataset (Augmented)", because it leaks copies between the pool and the test set.
@@ -33,7 +33,7 @@ f(S) = α·Σ_{x∈S} U(x) + β·F(S)
 F(S) = (1/W)·Σ_{y∈V} w(y)·max_{s∈S∪L} sim(y,s),   W = Σ w(y),  max over ∅ := 0
 gain(x) = α·U(x) + (β/W)·Σ_y w(y)·max(0, sim(y,x) − cur[y]);   then cur = max(cur, sim(:,x))
 ```
-Defaults: α = 1/B, β = 1. `cur` starts from L, so f(∅) = F(L) and guarantees are stated on the **gain** f(S) − f(∅).
+Defaults: β = 1; embeddings centred on the pool mean before similarity; α from the **equal-potential rule** each round (α·Σ top-B U = β·gain of coverage-only greedy). The original α = 1/B is `alpha: inv_budget`. See the Module 5 decision in the plan; never choose α by test accuracy. `cur` starts from L, so f(∅) = F(L) and guarantees are stated on the **gain** f(S) − f(∅).
 
 - Lazy greedy must return the **same objective value** as naive greedy (within 1e-6). Count gain evaluations.
 - Stochastic greedy: R = ⌈(N/B)·ln(1/ε)⌉ samples per step, ε = 0.1.
@@ -97,7 +97,7 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 - [x] 2 Model and training
 - [x] 3 Scoring
 - [x] 4 Baselines and active-learning loop
-- [ ] 5 Objective and naive greedy
+- [x] 5 Objective and naive greedy
 - [ ] 6 Lazy greedy, stochastic greedy, exact optimum
 - [ ] 7 Algorithm experiments
 - [ ] 8 Colab experiment grid

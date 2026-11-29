@@ -92,7 +92,8 @@ al:
 eval:
   test_limit: null      # fixed random test subset (tiny config only)
 selection:
-  alpha: auto           # 1 / budget_per_round
+  alpha: equal_potential  # per-round rule (Module 5 decision); 'inv_budget' = 1/B as originally planned
+  center: true          # centre embeddings before similarity (Module 5 decision)
   beta: 1.0
   greedy: lazy
   stochastic_eps: 0.1
@@ -157,7 +158,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 2 | Model and training | 1 | laptop | ☑ |
 | 3 | Scoring | 2 | laptop | ☑ |
 | 4 | Baselines and active-learning loop | 3 | laptop | ☑ |
-| 5 | Objective and naive greedy | 0 | laptop | ☐ |
+| 5 | Objective and naive greedy | 0 | laptop | ☑ |
 | 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☐ |
 | 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☐ |
 | 8 | Colab experiment grid | 4, 6, 7 | Colab T4 | ☐ |
@@ -407,10 +408,11 @@ f(S) = α · Σ_{x∈S} U(x)  +  β · F(S)
 
 F(S) = (1 / Σ_y w(y)) · Σ_{y∈V} w(y) · max_{s ∈ S ∪ L} sim(y, s)      (with max over ∅ := 0)
 
-sim(y, s) = (1 + cos(e_y, e_s)) / 2      ∈ [0, 1]   ← must be non-negative
+sim(y, s) = (1 + cos(e'_y, e'_s)) / 2    ∈ [0, 1]   ← must be non-negative
+e' = normalise(e − μ),  μ = mean embedding of the candidate pool   (centring; see the decision below)
 ```
 - Including L inside the max means images similar to already-labelled ones contribute little: coverage is *conditional on what we already know*.
-- F is normalised to [0, 1], so it does not scale with |V|; the U term is summed over at most B items. Defaults: **α = 1/B, β = 1**, so the two terms are on comparable scales.
+- F is normalised to [0, 1], so it does not scale with |V|; the U term is summed over at most B items. The plan's original default α = 1/B, β = 1 turned out to let U dominate; the **default is now β = 1 and the equal-potential α rule** (decision below). α = 1/B remains available as `alpha: inv_budget`.
 
 **Marginal gain** (shared by all greedy variants). Maintain `cur[y] = max_{s ∈ S ∪ L} sim(y, s)`, initialised from L.
 ```
@@ -421,8 +423,9 @@ after picking x:  cur = max(cur, sim(:, x))
 **A1 Naive greedy:** precompute the sim matrix (N × N, float32; 3,000² ≈ 36 MB). Each step: vectorised gains for all candidates. O(B · N²) time, O(N²) memory.
 
 #### Tasks
-- [ ] `objective.py`: `similarity(emb_a, emb_b)`; `Objective(U, w, emb_pool, emb_labeled, alpha, beta)` with `value(S)`, `init_cur()`, `gains(cur, candidates)`, `update(cur, x)`. Handle `L = ∅` (cur = 0) and `W = 0`.
-- [ ] `greedy.py`: `naive_greedy(obj, B) -> (indices, value, gain_evals)`.
+- [x] `objective.py`: `similarity(emb_a, emb_b)`; `Objective(U, w, emb_pool, emb_labeled, alpha, beta)` with `value(S)`, `init_cur()`, `gains(cur, candidates)`, `update(cur, x)`. Handle `L = ∅` (cur = 0) and `W = 0`.
+- [x] `greedy.py`: `naive_greedy(obj, B) -> (indices, value, gain_evals)`.
+- [x] Centring option in the objective; `equal_potential_alpha`, `resolve_alpha` and `select_full` (the `full` entry point Module 6 plugs into the loop).
 
 #### Tests (`test_objective.py`)
 - `f` is **monotone** and **submodular** on random instances (spot-check 1,000 random A ⊆ B, x).
@@ -430,6 +433,29 @@ after picking x:  cur = max(cur, sim(:, x))
 - Naive greedy returns B unique indices.
 
 **Done when:** monotonicity and submodularity tests pass.
+
+#### Finding from Module 5
+Naive greedy on real cached scores (300 pool images, better-fitted round-0 model, B = 100, α = 1/B, β = 1):
+- ResNet features come after a ReLU, so every embedding entry is ≥ 0 and pairwise cosine lies in [0.46, 0.95]. With `sim = (1 + cos)/2` the similarity only spans **[0.73, 0.97]**, and the labelled set alone already gives f(∅) = F(L) = 0.93.
+- The coverage term then contributes only **4.9 %** of greedy's gain, and greedy's 100 picks overlap **99/100** with the top-100 by uncertainty. In other words, with the plan's defaults `full` ≈ `uncertainty`.
+- Centring the embeddings (subtract the pool mean, then re-normalise) widens the similarity to [0.26, 0.90] and raises the coverage share to 19.4 %, but the overlap is still 94/100: the α = 1/B, β = 1 balance lets the U term dominate.
+- The maths is unaffected (any similarity in [0, 1] keeps f monotone and submodular); this is about whether the coverage term has any real influence.
+
+#### Decision (2026-11-29): centring + equal-potential α
+Both rules are fixed in advance, use no labels and no test results, and keep f monotone and submodular (similarity stays in [0, 1]; α is constant within a round), so the (1 − 1/e) guarantee is unchanged.
+1. **Centre the embeddings** each round: μ = mean of the candidate-pool embeddings; e' = normalise(e − μ) for pool and labelled images. (`selection.center: true`)
+2. **Equal-potential α** each round: α = β · G_cov / Σ(top-B U), where G_cov is the gain of coverage-only greedy (α = 0) with B picks. The best total the uncertainty term alone could reach then equals what the coverage term alone reaches. Falls back to 1/B if either is zero. (`selection.alpha: equal_potential`)
+
+Effect on the same cached scores:
+
+| Setting | B | α | Coverage share of gain | Overlap with top-B by U | Overlap with top-B by w |
+|---|---|---|---|---|---|
+| Plan (raw, α = 1/B) | 20 | 0.050 | 1.1 % | 20/20 | 2/20 |
+| Centred + equal-potential | 20 | 0.0040 | 49.7 % | 11/20 | 7/20 |
+| Plan (raw, α = 1/B) | 100 | 0.010 | 4.9 % | 99/100 | 49/100 |
+| Centred + equal-potential | 100 | 0.0029 | 50.6 % | 75/100 | 72/100 |
+
+For the report: state both rules as part of the method; show `alpha: inv_budget` (the original α) as an ablation; the β/α sweep (Module 10) is the sensitivity analysis around this default. Do **not** pick α or the similarity by comparing test accuracy between strategies.
 
 ---
 

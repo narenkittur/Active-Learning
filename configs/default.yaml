@@ -24,7 +24,8 @@ al:
 eval:
   test_limit: null      # evaluate on a fixed random subset of the test images (tiny config only)
 selection:
-  alpha: auto           # 1 / budget_per_round
+  alpha: equal_potential  # per-round rule (Module 5 finding); 'inv_budget' = 1/B as originally planned
+  center: true          # centre embeddings before similarity (Module 5 finding)
   beta: 1.0
   greedy: lazy
   stochastic_eps: 0.1

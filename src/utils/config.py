@@ -72,12 +72,23 @@ def _resolve_and_validate(data: dict) -> None:
     budget = al["budget_per_round"]
     if not isinstance(budget, int) or budget <= 0:
         raise ValueError(f"al.budget_per_round must be a positive int, got {budget!r}")
-    if sel["alpha"] == "auto":
+    # alpha: 'equal_potential' (resolved per round from the scores), 'inv_budget' (= 1/B, the
+    # original plan), or a fixed number.
+    if sel["alpha"] == "inv_budget":
         sel["alpha"] = 1.0 / budget
-    sel["alpha"] = float(sel["alpha"])
+    elif sel["alpha"] != "equal_potential":
+        try:
+            sel["alpha"] = float(sel["alpha"])
+        except (TypeError, ValueError):
+            raise ValueError(f"selection.alpha must be 'equal_potential', 'inv_budget' or a number, "
+                             f"got {sel['alpha']!r}") from None
+        if sel["alpha"] < 0:
+            raise ValueError("selection.alpha must be non-negative")
     sel["beta"] = float(sel["beta"])
-    if sel["alpha"] < 0 or sel["beta"] < 0:
-        raise ValueError("selection.alpha and selection.beta must be non-negative")
+    if sel["beta"] < 0:
+        raise ValueError("selection.beta must be non-negative")
+    if not isinstance(sel.get("center", True), bool):
+        raise ValueError("selection.center must be true or false")
     if model["freeze"] not in VALID_FREEZE:
         raise ValueError(f"model.freeze must be one of {VALID_FREEZE}, got {model['freeze']!r}")
     if sel["greedy"] not in VALID_GREEDY:
