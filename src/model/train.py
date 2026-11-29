@@ -42,7 +42,7 @@ def make_loader(dataset: Dataset, batch_size: int, shuffle: bool, seed: int = 0)
 
 # ---------------------------------------------------------------- training set
 def build_train_set(data_dir: str | Path, images: np.ndarray, pool_positions=(), pool_labels=(),
-                    *, aug: bool, seed: int, corruption_aug_p: float) -> ImageSet:
+                    *, aug: bool, seed: int, corruption_aug_p: float, size: int = 224) -> ImageSet:
     """Initial labelled set (clean) + selected pool items (manifest version, oracle labels).
 
     pool_positions are pool indices (0..pool_size-1); pool_labels must come from Oracle.reveal.
@@ -60,15 +60,22 @@ def build_train_set(data_dir: str | Path, images: np.ndarray, pool_positions=(),
     specs = list(manifest["initial_labeled"]) + [manifest["pool"][p] for p in pos]
     labels = np.concatenate([load_split_labels(data_dir, "initial_labeled"), pool_labels])
     return ImageSet(images, rows, specs, labels, train=True,
-                    corruption_aug_p=corruption_aug_p if aug else 0.0, aug_seed=seed)
+                    corruption_aug_p=corruption_aug_p if aug else 0.0, aug_seed=seed, size=size)
 
 
 def build_ceiling_train_set(data_dir: str | Path, images: np.ndarray, oracle, *, aug: bool, seed: int,
-                            corruption_aug_p: float) -> ImageSet:
-    """Reference ceiling: initial + the ENTIRE pool with true labels (revealed through the oracle)."""
-    pos = np.arange(len(oracle))
+                            corruption_aug_p: float, pool_positions=None, size: int = 224) -> ImageSet:
+    """Reference ceiling: initial + the entire (possibly limited) pool with true labels via the oracle."""
+    pos = np.arange(len(oracle)) if pool_positions is None else np.asarray(pool_positions, dtype=np.int64)
     return build_train_set(data_dir, images, pos, oracle.reveal(pos), aug=aug, seed=seed,
-                           corruption_aug_p=corruption_aug_p)
+                           corruption_aug_p=corruption_aug_p, size=size)
+
+
+def effective_epochs(epochs: int, steps_per_epoch: int, min_steps: int | None) -> int:
+    """Epochs to run: the configured epochs, raised if needed to reach `min_steps` optimiser steps."""
+    if not min_steps:
+        return int(epochs)
+    return max(int(epochs), -(-int(min_steps) // max(1, int(steps_per_epoch))))
 
 
 # ---------------------------------------------------------------- training
@@ -85,8 +92,9 @@ def train(model: nn.Module, dataset: ImageSet, mcfg, seed: int,
     seed_everything(seed)
     device = get_device()
     model.to(device)
-    epochs, batch_size = int(mcfg.epochs), int(mcfg.batch_size)
+    batch_size = int(mcfg.batch_size)
     loader = make_loader(dataset, batch_size, shuffle=True, seed=seed)
+    epochs = effective_epochs(mcfg.epochs, len(loader), mcfg.get("min_steps"))
     optimizer = make_optimizer(model, mcfg)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs * len(loader))
     loss_fn = nn.CrossEntropyLoss()

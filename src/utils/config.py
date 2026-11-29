@@ -84,6 +84,10 @@ def _resolve_and_validate(data: dict) -> None:
         raise ValueError(f"selection.greedy must be one of {VALID_GREEDY}, got {sel['greedy']!r}")
     if not 0 < float(sel["stochastic_eps"]) < 1:
         raise ValueError("selection.stochastic_eps must be in (0, 1)")
+    for section, key in (("model", "min_steps"), ("al", "pool_limit"), ("eval", "test_limit")):
+        value = data.get(section, {}).get(key)
+        if value is not None and (not isinstance(value, int) or value <= 0):
+            raise ValueError(f"{section}.{key} must be null or a positive int, got {value!r}")
 
 
 def load_config(path: str | Path, overrides: Iterable[str] | None = None) -> Config:

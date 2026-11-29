@@ -15,10 +15,14 @@ model:
   lr_layer4: 1.0e-4
   weight_decay: 1.0e-4
   corruption_aug_p: 0.5
+  min_steps: null       # minimum optimiser steps per round (null = plain epochs); set at Colab calibration
 al:
   rounds: 5
   budget_per_round: 100
   seeds: [0, 1, 2]
+  pool_limit: null      # use a fixed random subset of the pool (tiny config only)
+eval:
+  test_limit: null      # evaluate on a fixed random subset of the test images (tiny config only)
 selection:
   alpha: auto           # 1 / budget_per_round
   beta: 1.0

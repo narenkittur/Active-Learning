@@ -81,7 +81,7 @@ Strategies: `random`, `random_aug`, `uncertainty`, `coreset`, `instability_topk`
 
 ## Outputs
 
-- `results/metrics.csv` columns: `strategy, seed, round, n_labeled, test_set, accuracy, macro_f1, train_time_s, select_time_s, score_time_s, gain_evals`
+- Each run writes `results/metrics/{strategy}_s{seed}.csv`; `merge_metrics()` combines them into `results/metrics.csv`, whose columns are: `strategy, seed, round, n_labeled, test_set, accuracy, macro_f1, train_time_s, select_time_s, score_time_s, gain_evals`
 - `results/scores/{strategy}_s{seed}_r{round}.npz` and `results/selected/{strategy}_s{seed}_r{round}.json`
 - The primary metric is accuracy on `test_mixed`, summarised as AULC (mean ± std over seeds 0, 1, 2).
 
@@ -96,7 +96,7 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 - [x] 1 Data pipeline
 - [x] 2 Model and training
 - [x] 3 Scoring
-- [ ] 4 Baselines and active-learning loop
+- [x] 4 Baselines and active-learning loop
 - [ ] 5 Objective and naive greedy
 - [ ] 6 Lazy greedy, stochastic greedy, exact optimum
 - [ ] 7 Algorithm experiments

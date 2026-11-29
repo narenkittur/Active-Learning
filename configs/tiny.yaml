@@ -1,0 +1,35 @@
+# Tiny config for local end-to-end checks on a laptop CPU (BUILD_PLAN Module 4).
+# Never use for real results.
+data:
+  crop: tomato
+  img_size: 224
+  initial_per_class: 10
+  pool_size: 3000
+  test_size: 1000
+  corrupt_fraction: 0.4
+  split_seed: 0
+model:
+  arch: resnet18
+  freeze: all
+  epochs: 15
+  batch_size: 64
+  lr_fc: 1.0e-3
+  lr_layer4: 1.0e-4
+  weight_decay: 1.0e-4
+  corruption_aug_p: 0.5
+  min_steps: null       # minimum optimiser steps per round (null = plain epochs); set at Colab calibration
+al:
+  rounds: 2
+  budget_per_round: 20
+  seeds: [0, 1, 2]
+  pool_limit: 300
+eval:
+  test_limit: 200
+selection:
+  alpha: auto           # 1 / budget_per_round
+  beta: 1.0
+  greedy: lazy
+  stochastic_eps: 0.1
+paths:
+  data_dir: data
+  results_dir: results/tiny

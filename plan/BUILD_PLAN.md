@@ -83,10 +83,14 @@ model:
   lr_layer4: 1.0e-4
   weight_decay: 1.0e-4
   corruption_aug_p: 0.5
+  min_steps: null       # minimum optimiser steps per round (null = plain epochs); set at Colab calibration
 al:
   rounds: 5
   budget_per_round: 100
   seeds: [0, 1, 2]
+  pool_limit: null      # fixed random pool subset (tiny config only)
+eval:
+  test_limit: null      # fixed random test subset (tiny config only)
 selection:
   alpha: auto           # 1 / budget_per_round
   beta: 1.0
@@ -152,7 +156,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 1 | Data pipeline | 0 | laptop | ☑ |
 | 2 | Model and training | 1 | laptop | ☑ |
 | 3 | Scoring | 2 | laptop | ☑ |
-| 4 | Baselines and active-learning loop | 3 | laptop | ☐ |
+| 4 | Baselines and active-learning loop | 3 | laptop | ☑ |
 | 5 | Objective and naive greedy | 0 | laptop | ☐ |
 | 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☐ |
 | 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☐ |
@@ -362,21 +366,30 @@ for (strategy, seed):
 - Seeds: {0, 1, 2}. The seed controls training randomness and random selection, not the splits (the splits are fixed).
 - CLI: `python -m src.al_loop --strategy full --seed 0 --config configs/default.yaml`
 - `results/metrics.csv` schema: `strategy, seed, round, n_labeled, test_set, accuracy, macro_f1, train_time_s, select_time_s, score_time_s, gain_evals`
-- `configs/tiny.yaml`: pool 300, B = 20, R = 2, `freeze=all`.
+- `configs/tiny.yaml`: pool 300, B = 20, R = 2, `freeze=all`, 200-image test subset (`eval.test_limit`), results in `results/tiny/`.
 
 #### Tasks
-- [ ] `baselines.py`: `random_select`, `topk_select`, `coreset_select`; each takes arrays (+ seed) and returns pool-relative indices.
-- [ ] Strategy registry in `al_loop.py`: name → (selector, aug flag). `full` is registered as "not yet available" until Module 6.
-- [ ] Resumability: rebuild the labelled set from saved `selected/*.json`; skip rounds whose metrics rows already exist; write files atomically (temp file + rename) so a crash never leaves a half-written row or JSON.
-- [ ] `--ceiling` mode: train on initial + full pool, evaluate, write rows with `strategy = ceiling`.
-- [ ] Use a per-round seed derived from (seed, round) for selection randomness.
-- [ ] Add `model.min_steps` (minimum optimiser steps per round; default off = the plan's 15-epoch recipe) so the recipe can be fixed later with a one-line config change (see Module 3 findings).
+- [x] `baselines.py`: `random_select`, `topk_select`, `coreset_select`; each takes arrays (+ seed) and returns pool-relative indices.
+- [x] Strategy registry in `al_loop.py`: name → (selector, aug flag). `full` is registered as "not yet available" until Module 6.
+- [x] Resumability: rebuild the labelled set from saved `selected/*.json`; skip rounds whose metrics rows already exist; write files atomically (temp file + rename) so a crash never leaves a half-written row or JSON.
+- [x] `--ceiling` mode: train on initial + full pool, evaluate, write rows with `strategy = ceiling`.
+- [x] Use a per-round seed derived from (seed, round) for selection randomness.
+- [x] Add `model.min_steps` (minimum optimiser steps per round; default off = the plan's 15-epoch recipe) so the recipe can be fixed later with a one-line config change (see Module 3 findings).
 
 #### Tests (`test_baselines.py`)
 - Core-set: each pick equals the argmax of the min distance at that step (compared with a slow reference implementation).
 - All selectors return B unique indices within the pool range and are deterministic for a fixed seed.
 
 **Done when:** the tiny config runs `random` end to end on CPU and writes a valid CSV; killing the run mid-way and restarting resumes correctly without duplicate rows.
+
+#### Implementation notes (differences from the spec above)
+- **Metrics files:** each run writes `results/metrics/{strategy}_s{seed}.csv`, and `merge_metrics()` (called at the end of every `al_loop` command) combines them into `results/metrics.csv`. Reason: parallel Colab sessions would otherwise write to the same file on Drive.
+- **Order within a round:** train, evaluate, (score,) select, write `selected/*.json`, then write the round's metrics rows, so `select_time_s` and `score_time_s` sit in the same row as the round's accuracy. A round counts as complete once its metrics rows exist.
+- **Scoring is skipped for `random` and `random_aug`**, which do not use scores (saves ~30k forward passes per round). `score_time_s` is empty for them.
+- **Selected labels are not stored** in `selected/*.json`. On resume they are revealed again through the oracle.
+- **Seeds:** training in round r uses `derive_seed(seed, r)`; selection uses `derive_seed(seed, r, 1)`.
+- **Tiny-config subsets:** `al.pool_limit` and `eval.test_limit` pick fixed random subsets (seeded by `split_seed`), the same for every strategy and seed. Both are off (`null`) in the default config.
+- **Laptop timing (tiny config, `random`):** ~70–85 s training per round, ~1.5 min evaluation per round, ~12 min in total. Resume after a simulated crash in round 2 reproduced identical accuracy and F1.
 
 ---
 
