@@ -99,7 +99,7 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 - [x] 4 Baselines and active-learning loop
 - [x] 5 Objective and naive greedy
 - [x] 6 Lazy greedy, stochastic greedy, exact optimum
-- [ ] 7 Algorithm experiments
+- [x] 7 Algorithm experiments
 - [ ] 8 Colab experiment grid
 - [ ] 9 Analysis and figures
 - [ ] 10 P1 extras

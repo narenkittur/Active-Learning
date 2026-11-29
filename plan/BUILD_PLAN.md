@@ -160,7 +160,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 4 | Baselines and active-learning loop | 3 | laptop | ☑ |
 | 5 | Objective and naive greedy | 0 | laptop | ☑ |
 | 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☑ |
-| 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☐ |
+| 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☑ |
 | 8 | Colab experiment grid | 4, 6, 7 | Colab T4 | ☐ |
 | 9 | Analysis and figures | 7, 8 | laptop | ☐ |
 | 10 | P1 extras | 8 | Colab + laptop | ☐ |
@@ -516,11 +516,38 @@ For large N (Module 7 runtime experiment), A2/A3 compute similarity rows on dema
 - Record wall time and number of gain evaluations. Plot log-log with fitted slopes in the legend.
 
 #### Tasks
-- [ ] Write raw results to `results/exp_approx.csv` and `results/exp_runtime.csv`, then plot from the CSVs.
-- [ ] Seed every instance; repeat runtime timings (e.g. 3×) and take the median.
-- [ ] If no real scores exist yet, run with synthetic instances only and add the real-score instances after Module 3/4 output exists.
+- [x] Write raw results to `results/exp_approx.csv` and `results/exp_runtime.csv`, then plot from the CSVs.
+- [x] Seed every instance; repeat runtime timings (e.g. 3×) and take the median.
+- [x] If no real scores exist yet, run with synthetic instances only and add the real-score instances after Module 3/4 output exists.
 
 **Done when:** both plots are produced; the greedy ratio is ≥ 0.632 everywhere; lazy uses fewer evaluations than naive.
+
+#### Results (laptop, 2026-11-29)
+**Approximation** (`results/exp_approx.csv`, `results/figures/approx_ratio.png`; 13 s). Real instances use the cached scores of the better-fitted round-0 diagnostic model (`results/scores/diag_better_s0_n300.npz`); rerun with `--scores` on a Colab round's scores for the final report. Settings: centred embeddings, β = 1, equal-potential α.
+
+| Method | Real: min / median | Synthetic: min / median |
+|---|---|---|
+| Naive greedy | 1.000 / 1.000 | 0.984 / 1.000 |
+| Lazy greedy | 1.000 / 1.000 | 0.984 / 1.000 |
+| Stochastic (mean of 10) | 0.965 / 0.990 | 0.956 / 0.988 |
+| Random (mean of 100) | 0.404 / 0.545 | 0.550 / 0.642 |
+
+Greedy found the exact optimum on all 50 real instances; its worst ratio overall is 0.984 (bound 0.632). Lazy used fewer gain evaluations than naive on 100 % of instances (35.9 vs 113.1 on average).
+
+**Runtime** (`results/exp_runtime.csv`, `results/figures/runtime_scaling.png`; B = 100, 512-d, median of 3):
+
+| N | Naive | Lazy | Stochastic | Gain evals naive / lazy / stochastic |
+|---|---|---|---|---|
+| 1,000 | 0.80 s | 0.05 s | 0.05 s | 95,050 / 1,232 / 2,400 |
+| 5,000 | 33.0 s | 0.55 s | 1.08 s | 495,050 / 5,453 / 11,600 |
+| 10,000 | 268 s | 2.07 s | 4.02 s | 995,050 / 10,753 / 23,100 |
+| 20,000 | — | 7.82 s | 13.56 s | — / 21,083 / 46,100 |
+
+Fitted log-log slopes, time: naive 2.49, lazy 1.69, stochastic 1.82; gain evaluations: 1.02 / 0.95 / 0.99. Lazy == naive objective value at every N.
+- Lazy greedy needs barely more than N gain evaluations (the initial pass plus a few hundred re-checks), so it is >100× faster than naive at N = 10k.
+- **Stochastic greedy is slower than lazy on this objective** (~2.2× more evaluations): it always evaluates ⌈(N/B)·ln(1/ε)⌉ ≈ 2.3·N/B candidates per step, while lazy's stale bounds almost never need refreshing here. Report this as a finding.
+- Each on-demand gain evaluation costs O(N·d), so time grows ~N² even when evaluations grow ~N.
+- Caveat: naive at N = 10k is memory-bound on the laptop (400 MB similarity matrix with ~2 GB free RAM); its three repeats took 148 s, 268 s and 927 s (swapping). The figure uses the median.
 
 ---
 
