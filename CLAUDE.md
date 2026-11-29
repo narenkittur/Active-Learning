@@ -95,7 +95,7 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 - [x] 0 Foundations
 - [x] 1 Data pipeline
 - [x] 2 Model and training
-- [ ] 3 Scoring
+- [x] 3 Scoring
 - [ ] 4 Baselines and active-learning loop
 - [ ] 5 Objective and naive greedy
 - [ ] 6 Lazy greedy, stochastic greedy, exact optimum

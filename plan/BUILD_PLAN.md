@@ -151,7 +151,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 0 | Foundations | — | laptop | ☑ |
 | 1 | Data pipeline | 0 | laptop | ☑ |
 | 2 | Model and training | 1 | laptop | ☑ |
-| 3 | Scoring | 2 | laptop | ☐ |
+| 3 | Scoring | 2 | laptop | ☑ |
 | 4 | Baselines and active-learning loop | 3 | laptop | ☐ |
 | 5 | Objective and naive greedy | 0 | laptop | ☐ |
 | 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☐ |
@@ -289,7 +289,7 @@ Never used for probing (unseen-corruption tests):
 
 **Goal:** the per-image scores the selection algorithms consume, with caching.
 
-**Files:** `src/scoring/scores.py`.
+**Files:** `src/scoring/scores.py`, `src/scoring/diagnose.py` (dev-only diagnostic), `tests/test_scores.py`.
 
 #### Spec
 Computed on the whole (remaining) pool after each round's training, with the model in eval mode.
@@ -301,15 +301,34 @@ Computed on the whole (remaining) pool after each round's training, with the mod
 - Cache everything per (strategy, seed, round) as `results/scores/{strategy}_s{seed}_r{round}.npz`, so selection can be rerun and debugged without the GPU.
 
 #### Tasks
-- [ ] `compute_scores(model, pool_indices, labeled_indices, manifest, cfg) -> dict(probs, U, w, emb_pool, emb_labeled, pool_indices)`.
-- [ ] Clip probabilities with a small ε before log/KL; guard `max w = 0` (set w = 0).
-- [ ] Probing seeds are a deterministic function of (image index, perturbation id), independent of strategy and round.
-- [ ] `save_scores` / `load_scores` for the `.npz` cache; skip recomputation when the cache exists.
+- [x] `compute_scores(model, pool_indices, labeled_indices, manifest, cfg) -> dict(probs, U, w, emb_pool, emb_labeled, pool_indices)`.
+- [x] Clip probabilities with a small ε before log/KL; guard `max w = 0` (set w = 0).
+- [x] Probing seeds are a deterministic function of (image index, perturbation id), independent of strategy and round.
+- [x] `save_scores` / `load_scores` for the `.npz` cache; skip recomputation when the cache exists.
+- [x] `save_model` / `load_model` in `train.py` for reusing a trained model during development (the AL loop always trains fresh).
 
 #### Tests
 - On a tiny random model: U ∈ [0, 1], w ∈ [0, 1], embedding norms = 1 (±1e-5), shapes consistent; loading from cache returns identical arrays.
 
-**Done when:** the checks above pass on real data, and mean w is higher for manifest-corrupted pool images than for clean ones (sanity check).
+**Done when:** the checks above pass on real data, and, with a reasonably trained model, **w is higher on pool images the model gets wrong than on those it gets right** (AUROC of w for "wrong" > 0.5). Pool labels for this check come from the Oracle and are used only for the diagnostic, never in selection.
+
+> **Revised sanity check (2026-11-29).** The original check was "mean w is higher for manifest-corrupted pool images than for clean ones". It failed, and the diagnostic (`python -m src.scoring.diagnose`) showed why, so it was replaced by the fragility check above. See the findings below.
+
+#### Findings from the Module 3 diagnostic (keep for the report)
+Same 300 pool images, round-0 models trained on the initial 100 with `freeze=all`:
+
+| | Plan recipe (15 epochs, lr_fc 1e-3) | Better-fitted (60 epochs, lr_fc 1e-2; diagnostic only) |
+|---|---|---|
+| `test_clean` accuracy | 0.439 | 0.732 |
+| Mean top-1 probability | 0.19 | 0.71 |
+| Mean w, corrupted vs clean | 0.345 vs 0.441 | 0.236 vs 0.254 |
+| Mean w, wrong vs right | 0.392 vs 0.422 | 0.283 vs 0.225 |
+| AUROC for "wrong": w / U | 0.46 / 0.63 | 0.60 / 0.80 |
+
+1. **The plan's training recipe undertrains at small set sizes.** 100 images ÷ batch 64 = 2 steps per epoch, so 15 epochs is only 30 weight updates. With that model w carries no signal (AUROC 0.46). With a fitted model it does (AUROC 0.60, about 3 standard errors above chance). → The recipe is revisited before the Colab grid (Module 8, calibration task), identically for every strategy.
+2. **Headroom effect for blur.** Probing perturbations are applied on top of the field image. An already-blurred image changes little under more blur, so it looks stable: raw instability of blurred pool images 0.40 vs 0.65 for their own clean originals (better model). Brightness (0.69 vs 0.58) and occlusion (0.78 vs 0.79) do not show this. This is why "corrupted > clean" is the wrong test for w. Report it as a limitation of the instability definition.
+3. **w predicts errors less well than U** (AUROC 0.60 vs 0.80). The `full` objective uses U directly and w only weights the coverage term, so the method still stands. But `instability_topk` may well lose to `uncertainty`; if so, that is a valid result to report.
+4. The definition of w is kept unchanged. Revisit only if `full` clearly underperforms.
 
 ---
 
@@ -351,6 +370,7 @@ for (strategy, seed):
 - [ ] Resumability: rebuild the labelled set from saved `selected/*.json`; skip rounds whose metrics rows already exist; write files atomically (temp file + rename) so a crash never leaves a half-written row or JSON.
 - [ ] `--ceiling` mode: train on initial + full pool, evaluate, write rows with `strategy = ceiling`.
 - [ ] Use a per-round seed derived from (seed, round) for selection randomness.
+- [ ] Add `model.min_steps` (minimum optimiser steps per round; default off = the plan's 15-epoch recipe) so the recipe can be fixed later with a one-line config change (see Module 3 findings).
 
 #### Tests (`test_baselines.py`)
 - Core-set: each pick equals the argmax of the min distance at that step (compared with a slow reference implementation).
@@ -476,6 +496,7 @@ For large N (Module 7 runtime experiment), A2/A3 compute similarity rows on dema
 
 #### Tasks
 - [ ] Pin exact versions in `requirements.txt`; push to GitHub; zip `data/` to Drive.
+- [ ] **Recipe calibration (before anything else):** with `freeze=layer4`, train at round-0 size (100) and round-5 size (600) with 2–3 recipe candidates (e.g. the plan's 15 epochs, a `min_steps` floor, a higher `lr_fc`). Pick the one that fits properly, freeze it in `configs/default.yaml`, record the choice and reason here. Same recipe for every strategy.
 - [ ] **Gate:** run seed 0 × {`random`, `full`} on Colab first and check the CSV before launching anything else.
 - [ ] Run 6 strategies × 3 seeds with `freeze=layer4`, plus the ceiling for each seed.
 - [ ] A small completeness checker that lists missing (strategy, seed, round, test_set) rows.

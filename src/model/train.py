@@ -166,6 +166,29 @@ def evaluate_all(model: nn.Module, test_sets: dict[str, Dataset], names=None,
     return results
 
 
+# ---------------------------------------------------------------- checkpoints (local development only)
+def save_model(model: nn.Module, path: str | Path, **meta) -> None:
+    """Save weights + freeze policy (+ any metadata). For dev reuse; the AL loop always trains fresh."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    torch.save({"state_dict": model.state_dict(), "freeze": model.freeze_policy,
+                "num_classes": model.fc.out_features, "meta": meta}, tmp)
+    tmp.replace(path)
+
+
+def load_model(path: str | Path) -> tuple[nn.Module, dict]:
+    """Rebuild the architecture (no download needed) and load saved weights. Returns (model, meta)."""
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    model = build_model(ckpt["freeze"], num_classes=ckpt["num_classes"], pretrained=False)
+    model.load_state_dict(ckpt["state_dict"])
+    return model.eval(), ckpt.get("meta", {})
+
+
+def dev_checkpoint_path(results_dir: str | Path, freeze: str, seed: int) -> Path:
+    return Path(results_dir) / "checkpoints" / f"dev_initial_{freeze}_s{seed}.pt"
+
+
 # ---------------------------------------------------------------- CLI: standalone check on the initial 100
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train on the initial labelled set and evaluate.")
@@ -173,6 +196,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--quick", action="store_true", help="evaluate only test_clean and test_mixed")
     parser.add_argument("--aug", action="store_true", help="turn on corruption augmentation")
+    parser.add_argument("--save", action="store_true",
+                        help="save the trained model to results/checkpoints/ for reuse during development")
     args = parser.parse_args()
     cfg = load_config(args.config, args.set)
     data_dir = Path(cfg.paths.data_dir)
@@ -188,7 +213,12 @@ def main() -> None:
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"trainable parameters: {n_train:,}")
     model, train_time = train(model, train_set, cfg.model, seed=args.seed)
-    print(f"training took {train_time:.0f}s\nevaluating ...")
+    print(f"training took {train_time:.0f}s")
+    if args.save:
+        path = dev_checkpoint_path(cfg.paths.results_dir, cfg.model.freeze, args.seed)
+        save_model(model, path, seed=args.seed, n_train=len(train_set), aug=args.aug, epochs=cfg.model.epochs)
+        print(f"saved model to {path}")
+    print("evaluating ...")
 
     test_sets = build_test_sets(data_dir, images)
     evaluate_all(model, test_sets, QUICK_TEST_SETS if args.quick else None, log=print)
