@@ -231,11 +231,16 @@ def test_resolve_alpha_options():
     assert resolve_alpha("equal_potential", *args) == equal_potential_alpha(*args)
 
 
-def test_select_full_returns_valid_picks_and_alpha():
+def test_select_full_returns_valid_picks_and_diagnostics():
     s = scores_dict(2)
-    res, a = select_full(s, 7)
-    assert len(np.unique(res.indices)) == 7 and a > 0
-    res2, a2 = select_full(s, 7)
-    assert np.array_equal(res.indices, res2.indices) and a == a2
-    res_u, _ = select_full(s, 7, alpha=1.0, beta=0.0)       # beta = 0 -> pure uncertainty = top-k by U
+    res, diag = select_full(s, 7)
+    assert len(np.unique(res.indices)) == 7 and diag["alpha"] > 0
+    assert 0 <= diag["coverage_share"] <= 1 and 0 <= diag["overlap_top_u"] <= 7
+    assert diag["overlap_chance"] == pytest.approx(7 * 7 / 30)
+    res2, diag2 = select_full(s, 7)
+    assert np.array_equal(res.indices, res2.indices) and diag == diag2
+    res_u, diag_u = select_full(s, 7, alpha=1.0, beta=0.0)   # beta = 0 -> pure uncertainty = top-k by U
     assert set(res_u.indices.tolist()) == set(np.argsort(-s["U"])[:7].tolist())
+    assert diag_u["overlap_top_u"] == 7 and diag_u["coverage_share"] == pytest.approx(0, abs=1e-9)
+    res_n, _ = select_full(s, 7, greedy="naive")
+    assert np.array_equal(np.sort(res_n.indices), np.sort(res.indices))  # lazy == naive

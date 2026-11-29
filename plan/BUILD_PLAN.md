@@ -159,7 +159,7 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 3 | Scoring | 2 | laptop | ☑ |
 | 4 | Baselines and active-learning loop | 3 | laptop | ☑ |
 | 5 | Objective and naive greedy | 0 | laptop | ☑ |
-| 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☐ |
+| 6 | Lazy greedy, stochastic greedy, exact optimum | 5 | laptop | ☑ |
 | 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☐ |
 | 8 | Colab experiment grid | 4, 6, 7 | Colab T4 | ☐ |
 | 9 | Analysis and figures | 7, 8 | laptop | ☐ |
@@ -475,11 +475,11 @@ For the report: state both rules as part of the method; show `alpha: inv_budget`
 For large N (Module 7 runtime experiment), A2/A3 compute similarity rows on demand instead of the full matrix: support both a precomputed-matrix mode and an on-demand mode.
 
 #### Tasks
-- [ ] `lazy_greedy(obj, B)` with `heapq` (negated keys), deterministic tie-breaking by index.
-- [ ] `stochastic_greedy(obj, B, eps, seed)`.
-- [ ] `exact.py`: `brute_force_opt(obj, B, chunk=...) -> (indices, value)`.
-- [ ] Register `full` in the loop: lazy greedy on f with α, β from config; log `gain_evals`.
-- [ ] Run `full` on the tiny config end to end.
+- [x] `lazy_greedy(obj, B)` with `heapq` (negated keys), deterministic tie-breaking by index.
+- [x] `stochastic_greedy(obj, B, eps, seed)`.
+- [x] `exact.py`: `brute_force_opt(obj, B, chunk=...) -> (indices, value)`.
+- [x] Register `full` in the loop: lazy greedy on f with α, β from config; log `gain_evals`.
+- [x] Run `full` on the tiny config end to end.
 
 #### Tests (`test_greedy.py`) — everything in this list must pass before Module 8
 - Lazy greedy objective value == naive greedy objective value (tolerance 1e-6) on 20 random instances.
@@ -489,6 +489,12 @@ For large N (Module 7 runtime experiment), A2/A3 compute similarity rows on dema
 - All selectors return B unique indices within the pool range and are deterministic for a fixed seed.
 
 **Done when:** all tests from Modules 1, 4, 5 and 6 pass, and `full` runs on the tiny config.
+
+#### Implementation notes
+- `full`, `full_aug` and `coverage_only` (α = 0) are live in the loop and use `selection.greedy` (default `lazy`). The α rule's coverage-only greedy always uses lazy greedy (deterministic, identical to naive).
+- Each round's `selected/*.json` stores `diagnostics`: α, β, greedy variant, f(∅), f(S), coverage share of the gain, overlap with top-B by uncertainty, and the overlap expected by chance (B²/N). Check these in the first Colab gate run.
+- Tiny-config run of `full` (seed 0, laptop): coverage share 51.3 % / 51.1 % in rounds 0 / 1; lazy greedy used 406 / 320 gain evaluations (naive would need ~5,800 / ~5,400); selection took 25 / 14 ms. `test_mixed`: 36.5 % → 47.5 % → 48.0 % (`random`: 36.5 % → 52.0 % → 52.5 %; tiny, single seed, undertrained recipe, so not evidence either way).
+- Overlap with top-B uncertainty was 0/20 in the tiny run because the undertrained model gives every image U ≈ 0.95, so U barely separates images and coverage drives the picks. Expect this to change once the recipe is calibrated.
 
 ---
 

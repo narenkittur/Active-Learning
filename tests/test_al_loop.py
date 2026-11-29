@@ -103,9 +103,30 @@ def test_different_seeds_differ_for_random(cfg):
     assert a != b
 
 
-def test_full_not_available_yet(cfg):
-    with pytest.raises(NotImplementedError):
-        run(cfg, "full")
+@pytest.mark.parametrize("strategy", ["full", "full_aug", "coverage_only"])
+def test_greedy_strategies_run_and_save_diagnostics(cfg, strategy):
+    mpath = run(cfg, strategy)
+    rows = al_loop.read_metrics(mpath)
+    assert len(rows) == (ROUNDS + 1) * 2
+    assert all(int(r["gain_evals"]) > 0 for r in rows if int(r["round"]) < ROUNDS)
+    sel = json.loads(al_loop.selected_path(al_loop.Path(cfg.paths.results_dir), strategy, 0, 0).read_text())
+    diag = sel["diagnostics"]
+    assert {"alpha", "coverage_share", "overlap_top_u", "overlap_chance"} <= set(diag)
+    if strategy == "coverage_only":
+        assert diag["alpha"] == 0.0 and diag["coverage_share"] == pytest.approx(1.0)
+
+
+def test_full_matches_select_full_on_the_cached_scores(cfg):
+    """The loop's pick for `full` equals select_full on the same cached scores (no hidden state)."""
+    from src.scoring.scores import load_scores, scores_path
+    from src.selection.greedy import select_full
+    run(cfg, "full")
+    results = al_loop.Path(cfg.paths.results_dir)
+    scores = load_scores(scores_path(results, "full", 0, 0))
+    res, _ = select_full(scores, BUDGET, alpha=cfg.selection.alpha, beta=cfg.selection.beta,
+                         greedy=cfg.selection.greedy)
+    sel = json.loads(al_loop.selected_path(results, "full", 0, 0).read_text())
+    assert sel["pool_positions"] == scores["pool_positions"][res.indices].tolist()
 
 
 def test_ceiling_and_merge(cfg):

@@ -36,6 +36,7 @@ from src.model.net import build_model
 from src.model.train import build_ceiling_train_set, build_train_set, evaluate_all, train
 from src.scoring.scores import compute_scores, load_or_compute_scores, scores_path
 from src.selection.baselines import coreset_select, random_select, topk_select
+from src.selection.greedy import select_full
 from src.utils.config import add_config_args, load_config
 from src.utils.seed import derive_seed, make_rng
 
@@ -50,28 +51,33 @@ class Strategy:
     name: str
     aug: bool                 # corruption augmentation during training
     uses_scores: bool         # needs U / w / embeddings
-    select: Callable          # (scores | None, n_candidates, budget, seed, cfg) -> (indices, gain_evals)
+    select: Callable          # (scores | None, n_candidates, budget, seed, cfg) -> (indices, gain_evals, diag)
 
 
 def _random(scores, n, budget, seed, cfg):
-    return random_select(n, budget, seed), None
+    return random_select(n, budget, seed), None, {}
 
 
 def _uncertainty(scores, n, budget, seed, cfg):
-    return topk_select(scores["U"], budget), None
+    return topk_select(scores["U"], budget), None, {}
 
 
 def _instability(scores, n, budget, seed, cfg):
-    return topk_select(scores["w"], budget), None
+    return topk_select(scores["w"], budget), None, {}
 
 
 def _coreset(scores, n, budget, seed, cfg):
-    return coreset_select(scores["emb_pool"], scores["emb_labeled"], budget), None
+    return coreset_select(scores["emb_pool"], scores["emb_labeled"], budget), None, {}
 
 
-def _not_yet(name):
-    def fn(*_):
-        raise NotImplementedError(f"strategy {name!r} needs the greedy selectors (Modules 5-6)")
+def _greedy_on_f(alpha_override=None):
+    """`full` (and variants): greedy on the objective with the configured greedy variant."""
+    def fn(scores, n, budget, seed, cfg):
+        sel = cfg.selection
+        res, diag = select_full(scores, budget, alpha=sel.alpha if alpha_override is None else alpha_override,
+                                beta=sel.beta, center=sel.get("center", True), greedy=sel.greedy,
+                                eps=sel.stochastic_eps, seed=seed)
+        return res.indices, res.gain_evals, diag
     return fn
 
 
@@ -81,9 +87,9 @@ STRATEGIES: dict[str, Strategy] = {
     "uncertainty": Strategy("uncertainty", False, True, _uncertainty),
     "coreset": Strategy("coreset", False, True, _coreset),
     "instability_topk": Strategy("instability_topk", False, True, _instability),
-    "full": Strategy("full", False, True, _not_yet("full")),
-    "full_aug": Strategy("full_aug", True, True, _not_yet("full_aug")),
-    "coverage_only": Strategy("coverage_only", False, True, _not_yet("coverage_only")),
+    "full": Strategy("full", False, True, _greedy_on_f()),
+    "full_aug": Strategy("full_aug", True, True, _greedy_on_f()),
+    "coverage_only": Strategy("coverage_only", False, True, _greedy_on_f(alpha_override=0.0)),
 }
 
 
@@ -243,14 +249,19 @@ def run(cfg, strategy_name: str, seed: int, pretrained: bool = True, log=print) 
                         raise RuntimeError("cached scores do not match the current candidates; delete the cache")
                     log(f"  scored {len(candidates)} candidates in {score_time:.0f}s")
                 t0 = time.perf_counter()
-                idx, gain_evals = strategy.select(scores, len(candidates), B, derive_seed(seed, r, 1), cfg)
+                idx, gain_evals, diag = strategy.select(scores, len(candidates), B, derive_seed(seed, r, 1), cfg)
                 select_time = time.perf_counter() - t0
                 picked = candidates[np.asarray(idx, dtype=np.int64)]
                 if len(np.unique(picked)) != B or np.isin(picked, labeled).any():
                     raise RuntimeError(f"{strategy_name} returned invalid indices")
                 _write_text(sel_file, json.dumps({
                     "strategy": strategy_name, "seed": seed, "round": r, "pool_positions": picked.tolist(),
-                    "select_time_s": select_time, "score_time_s": score_time, "gain_evals": gain_evals}, indent=1))
+                    "select_time_s": select_time, "score_time_s": score_time, "gain_evals": gain_evals,
+                    "diagnostics": diag}, indent=1))
+                if diag:
+                    log(f"  alpha {diag['alpha']:.5f} | coverage share {diag['coverage_share']:.1%} | "
+                        f"overlap with top-{B} uncertainty {diag['overlap_top_u']}/{B} "
+                        f"(chance {diag['overlap_chance']:.1f}) | {gain_evals} gain evals")
             n_corrupt = sum(ctx.manifest["pool"][p]["type"] != "clean" for p in picked)
             log(f"  selected {len(picked)} ({n_corrupt} corrupted in the manifest) in {select_time:.3f}s")
             ctx.oracle.reveal(picked)
