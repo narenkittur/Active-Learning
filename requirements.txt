@@ -1,4 +1,10 @@
-# Pin exact versions once the full pipeline works (Module 8).
+# Not pinned on purpose: Colab ships its own CUDA builds of torch/torchvision, and pinning the
+# laptop's CPU builds would break them. Each Colab session records its exact environment with
+# `pip freeze` to results/env_colab_*.txt (notebooks/colab_runner.ipynb, section 5).
+#
+# Versions tested on the development laptop (Windows, Python 3.12, CPU):
+#   torch 2.12.1+cpu, torchvision 0.27.1+cpu, numpy 2.4.1, scipy 1.17.0, scikit-learn 1.8.0,
+#   pandas 3.0.0, matplotlib 3.10.8, pyyaml 6.0.3, tqdm 4.67.1, pillow 12.1.0, opencv 4.13.0
 torch
 torchvision
 numpy
