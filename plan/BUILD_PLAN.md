@@ -83,7 +83,7 @@ model:
   lr_layer4: 1.0e-4
   weight_decay: 1.0e-4
   corruption_aug_p: 0.5
-  min_steps: null       # minimum optimiser steps per round (null = plain epochs); set at Colab calibration
+  min_steps: 150        # minimum optimiser steps per round; fixed by Colab calibration (Module 8)
 al:
   rounds: 5
   budget_per_round: 100
@@ -568,8 +568,24 @@ Fitted log-log slopes, time: naive 2.49, lazy 1.69, stochastic 1.82; gain evalua
 
 #### Tasks
 - [ ] Pin exact versions in `requirements.txt`; push to GitHub; zip `data/` to Drive.
-- [ ] **Recipe calibration (before anything else):** with `freeze=layer4`, train at round-0 size (100) and round-5 size (600) with 2–3 recipe candidates (e.g. the plan's 15 epochs, a `min_steps` floor, a higher `lr_fc`). Pick the one that fits properly, freeze it in `configs/default.yaml`, record the choice and reason here. Same recipe for every strategy.
+- [x] **Recipe calibration (before anything else):** with `freeze=layer4`, train at round-0 size (100) and round-5 size (600) with 2–3 recipe candidates (e.g. the plan's 15 epochs, a `min_steps` floor, a higher `lr_fc`). Pick the one that fits properly, freeze it in `configs/default.yaml`, record the choice and reason here. Same recipe for every strategy.
 - [ ] **Gate:** run seed 0 × {`random`, `full`} on Colab first and check the CSV before launching anything else.
+
+#### Recipe calibration result (Colab T4, 2026-11-30)
+`python -m src.calibrate` with `freeze=layer4`, seed 0; size 600 = initial + 500 random pool images. Rule fixed in advance (`src/calibrate.py`): fewest steps at size 100 among candidates whose final training loss is ≤ 0.10 at both sizes; test accuracy shown for information only.
+
+| Candidate | n | Steps | Train loss | Train acc | test_clean | test_mixed | Time |
+|---|---|---|---|---|---|---|---|
+| plan_15_epochs | 100 | 30 | 0.182 | 1.000 | 0.743 | 0.672 | 8 s |
+| plan_15_epochs | 600 | 150 | 0.054 | 0.995 | 0.891 | 0.872 | 29 s |
+| **min_steps_150** | 100 | 150 | 0.006 | 1.000 | 0.795 | 0.737 | 22 s |
+| **min_steps_150** | 600 | 150 | 0.054 | 0.995 | 0.891 | 0.872 | 29 s |
+| min_steps_300 | 100 | 300 | 0.002 | 1.000 | 0.802 | 0.742 | 45 s |
+| min_steps_300 | 600 | 300 | 0.011 | 1.000 | 0.917 | 0.889 | 59 s |
+| min_steps_300_lr_fc_3e-3 | 100 | 300 | 0.001 | 1.000 | 0.798 | 0.747 | 46 s |
+| min_steps_300_lr_fc_3e-3 | 600 | 300 | 0.006 | 1.000 | 0.914 | 0.891 | 61 s |
+
+**Chosen: `model.min_steps: 150`** (now in `configs/default.yaml`), for every strategy. The plan's recipe misses the loss target at 100 images (0.182), confirming the Module 3 finding; at 600 images the floor changes nothing (15 epochs already = 150 steps). The 300-step candidates score slightly higher on the test sets, but the rule ignores test accuracy by design, so they were not chosen. `configs/tiny.yaml` keeps `min_steps: null` (laptop smoke test only).
 - [ ] Run 6 strategies × 3 seeds with `freeze=layer4`, plus the ceiling for each seed.
 - [ ] A small completeness checker that lists missing (strategy, seed, round, test_set) rows.
 

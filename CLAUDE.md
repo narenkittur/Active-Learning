@@ -17,7 +17,7 @@ Failure-mode-aware active learning: batch selection as **budgeted monotone submo
 1. **Labels are only read through the oracle.** `src/data/oracle.py` is the only place that holds pool labels (`oracle.reveal(indices)` logs every query). Selection code never imports or touches labels; `tests/test_oracle.py` checks this.
 2. **`src/selection/` is pure NumPy.** Arrays go in and indices come out. No torch, no labels, no file I/O.
 3. **No global random state.** Every randomised function takes an explicit `seed` or `rng` (`np.random.Generator`). Do not use `np.random.seed`, bare `random.*` or unseeded torch calls.
-4. **The same settings for every strategy.** Splits, corruption parameters and training hyperparameters never change per strategy. No early stopping and no per-strategy tuning.
+4. **The same settings for every strategy** (training recipe: 15 epochs with a 150-step minimum per round, fixed by the Module 8 calibration). Splits, corruption parameters and training hyperparameters never change per strategy. No early stopping and no per-strategy tuning.
 5. **Splits are fixed.** `data/splits.json` is created once with `split_seed: 0` and never regenerated. The run seed controls training and random selection only.
 6. **Retrain from pretrained weights every round** (reset layer4 + fc). Do not fine-tune from the previous round's model.
 7. **Similarity must be non-negative:** `sim(y, s) = (1 + cos(e'_y, e'_s)) / 2` on centred embeddings. Monotonicity and submodularity depend on this.

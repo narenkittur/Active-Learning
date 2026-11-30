@@ -15,7 +15,7 @@ model:
   lr_layer4: 1.0e-4
   weight_decay: 1.0e-4
   corruption_aug_p: 0.5
-  min_steps: null       # minimum optimiser steps per round (null = plain epochs); set at Colab calibration
+  min_steps: 150        # minimum optimiser steps per round; fixed by Colab calibration (Module 8)
 al:
   rounds: 5
   budget_per_round: 100
