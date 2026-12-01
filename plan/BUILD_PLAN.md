@@ -789,12 +789,34 @@ Problem → Hardness → Algorithm and proofs → Efficient variants and complex
 - Backup: screenshots of every screen and a short screen recording, made before the presentation.
 
 #### Tasks
-- [ ] `demo_core`: load the instance, the t-SNE projection (cached), picks for each strategy, the F / ΣU / f table, the speed race, the small brute-force instance.
-- [ ] Tests for `demo_core`, using a small synthetic instance.
-- [ ] `demo_app` + `demo_pages/` + `demo_ui`: the six screens built on the UI template, with sidebar navigation, a seed selector and presenter mode.
-- [ ] `.streamlit/config.toml` theme.
-- [ ] Add `streamlit` and `plotly` to `requirements.txt`.
-- [ ] Rehearsal: every screen responds in under 1 s except the naive run.
-- [ ] Backup screenshots and recording.
+- [x] `demo_core`: load the instance, the t-SNE projection (cached), picks for each strategy, the F / ΣU / f table, the speed race, the small brute-force instance.
+- [x] Tests for `demo_core`, using a small synthetic instance.
+- [x] `demo_app` + `demo_pages/` + `demo_ui`: the six screens built on the UI template, with sidebar navigation, a seed selector and presenter mode.
+- [x] `.streamlit/config.toml` theme.
+- [x] Add `streamlit` and `plotly` to `requirements.txt`.
+- [x] Rehearsal: every screen responds in about 1 s or less, except the naive run (12-17 s, with a spinner).
+- [x] Backup screenshots (`results/demo/screenshots/`).
+- [ ] Backup screen recording (the user records it).
 
 **Done when:** `streamlit run src/demo_app.py` opens all six screens without errors on the laptop, `pytest` passes, and the backup exists.
+
+#### Implementation notes
+- **Every pick reproduces Colab exactly.** For both seeds, all five strategies pick the same 100 images as the saved `selected/*_r0.json`, and the equal-potential α matches Colab to every digit. The map screen says so, and `tests/test_demo_core.py` checks it.
+- **The objective at round 0, seed 0** (gain ×100; equal-potential α):
+
+  | Strategy | f gain | coverage gain | ΣU |
+  |---|---|---|---|
+  | Full | 8.16 | 4.00 | 71.3 |
+  | Uncertainty | 6.95 | 2.02 | 84.6 |
+  | Core-set | 6.19 | 2.28 | 67.1 |
+  | Instability top-k | 4.99 | 3.17 | 31.1 |
+  | Random | 4.97 | 2.90 | 35.5 |
+
+- **Speed race on the laptop** (3,000 candidates, B = 100):
+  - naive: 12-17 s, 295,050 gain evaluations
+  - lazy: about 0.7 s, 5,355 evaluations, identical value
+  - stochastic: about 0.4 s, 7,000 evaluations, 96-97 % of naive's gain
+- **Guarantee screen:** brute force over C(30, 5) = 142,506 subsets takes about 0.2 s; greedy reaches 100 % on most draws.
+- **t-SNE:** PCA to 50 dimensions, then t-SNE with a fixed seed. It takes about 25 s per seed and is cached in `results/demo/tsne_s{seed}_r0_n3000.npy`.
+- **Clean URLs:** `/pool`, `/scores`, `/map`, `/speed`, `/guarantee`, `/results`. The Deploy button is hidden (`toolbarMode = "minimal"`).
+
