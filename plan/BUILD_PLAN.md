@@ -163,8 +163,9 @@ The demo shows 1, 2, 5 and 6. The report shows all of them.
 | 7 | Algorithm experiments | 6 (+ 3 for real scores) | laptop | ☑ |
 | 8 | Colab experiment grid | 4, 6, 7 | Colab T4 | ☐ |
 | 9 | Analysis and figures | 7, 8 | laptop | ☐ |
-| 10 | P1 extras | 8 | Colab + laptop | ☐ |
+| 10 | P1 extras | 8 | Colab + laptop | skipped (time) |
 | 11 | Theory and report | 5 (can run alongside 6–10) | — | ☐ |
+| 12 | Live demo (Streamlit) | 6, 9 | laptop | ☐ |
 
 Modules 5–6 do not depend on the data or model, so they can be built before Modules 1–4 if that is more convenient.
 
@@ -591,6 +592,11 @@ Fitted log-log slopes, time: naive 2.49, lazy 1.69, stochastic 1.82; gain evalua
 
 **Done when:** `metrics.csv` is complete on Drive with no missing (strategy, seed, round) rows.
 
+> **Decision (time and GPU limits):** the report and presentation use seeds 0 and 1. These are complete: 72 strategy-seed-rounds plus ceilings.
+> - Seed 2 is optional: it is added only if the Colab GPU frees up in time, followed by a re-run of `python -m src.analyze`.
+> - The limitations section states "2 seeds due to compute limits".
+> - With 2 seeds, per-seed values (or the range) and win counts are reported rather than leaning on a 2-sample std.
+
 ---
 
 ### Module 9 — Analysis and figures
@@ -642,6 +648,11 @@ Ceiling (all 3,100 labels): 96.0 % on `test_mixed`. On the held-out `noise` test
 
 **Goal:** extra ablations and cross-checks. Follow the cut list (A.7) if time is short.
 
+> **Decision: skipped for lack of time.** None of these extras is on the never-cut list (A.7). The code for `full_aug` and `coverage_only` remains in `src/al_loop.py` but is not run. For the report:
+> - list these as future work;
+> - present α through the equal-potential rule and the Module 5 decision table, with no sensitivity sweep;
+> - the brute-force comparison (Module 7) is the only check of the optimum.
+
 #### Tasks
 - [ ] `full_aug`: A2 on f with corruption augmentation.
 - [ ] `coverage_only`: A2 with α = 0.
@@ -667,3 +678,119 @@ Ceiling (all 3,100 labels): 96.0 % on `test_mixed`. On the held-out `noise` test
 Problem → Hardness → Algorithm and proofs → Efficient variants and complexity → Approximation and runtime experiments → Active-learning application → Limitations (synthetic corruptions, lab images, single crop, 3 seeds).
 
 **Done when:** the proofs are written, every figure from Module 9 is placed, and the hypothesis (A.2) is answered, whether the result is positive or negative.
+
+---
+
+### Module 12 — Live demo (Streamlit)
+
+**Goal:** a browser app for the presentation that shows the algorithm working live on real Colab scores, and the final results. Laptop only, CPU only. Nothing is trained live.
+
+**Decision:** Streamlit, chosen over a Jupyter notebook because it looks like an app to a mixed audience and has built-in sliders and buttons.
+
+**Presented from the development laptop**, which already has `data/` and `results/`; neither is in the repo.
+
+**Order:** Module 12 is built before Module 11, by the user's choice, because the report uses screenshots and results from the demo.
+
+**Files:**
+- `src/demo_core.py`: pure logic, tested; no Streamlit import.
+- `src/demo_app.py`: a thin Streamlit layer.
+- `tests/test_demo_core.py`.
+- Run with: `streamlit run src/demo_app.py`
+
+#### Inputs (all already on the laptop)
+- `results/scores/full_s{seed}_r0.npz`: U, w and embeddings for the 3,000 pool images; the round-0 model is the same for every strategy.
+- `results/selected/*.json`, `results/metrics/*.csv`, `results/figures/*`
+- `data/images.npy`, `data/manifest.json`
+
+#### Screens
+1. **The pool.**
+   - Shows: about 12 random pool images with corruption tags; counts of clean and corrupted images; the budget (100).
+   - Control: a shuffle button.
+2. **The scores.**
+   - Shows: the 5 most uncertain images (U) and the 5 most fragile images (w), with scores; histograms of U and w; a plain-words meaning for each.
+3. **The map** (the key screen).
+   - Shows:
+     - a 2-D t-SNE of the embeddings, computed once and cached to `results/demo/`
+     - labelled images in black
+     - the selected strategy's 100 picks highlighted
+   - Controls:
+     - strategy selector: random, uncertainty, instability top-k, core-set, full
+     - α slider from 0 (coverage only) to large (uncertainty only); the default is the equal-potential α; lazy greedy re-runs live on each change
+   - Side table: F(S), ΣU and f(S) for each strategy.
+4. **Speed race.**
+   - Control: a Run button.
+   - Shows: naive, lazy and stochastic greedy on the full pool; a time / gain-evaluations / objective-value table and bar chart; the Module 7 runtime figure.
+5. **Guarantee.**
+   - Control: a "New instance" button.
+   - Shows: a random 30-image sub-instance with B = 5; the brute-force optimum; the ratio for greedy, stochastic and random against the 1 − 1/e line; the Module 7 box plot.
+6. **Results.**
+   - Shows: the learning curves (demo strategies), the AULC table, the per-corruption chart and the qualitative grid.
+   - Control: a selector for one seed or all seeds (mean ± std).
+   - Also states the answer to the hypothesis, including the weak spot on `noise`.
+
+#### UI template
+
+**Layout:**
+- `st.set_page_config(layout="wide")`.
+- Sidebar:
+  - app title
+  - seed selector (applies to every page)
+  - numbered page links 1–6 (`st.navigation` / `st.Page`)
+  - a "Presenter mode" toggle
+  - footer showing pool size and budget
+
+**Every page has the same five parts, in order:**
+1. A title and a one-line question, e.g. "Which 100 images does each strategy pick?"
+2. A key-numbers row of 3–4 `st.metric` tiles.
+3. **One** main visual.
+4. A takeaway box (`st.info`): the single sentence to remember.
+5. A "How it works" `st.expander`, collapsed by default, holding the formula and details. Presenter mode hides it and enlarges fonts.
+
+**Look:**
+- Theme in `.streamlit/config.toml`:
+  - `base = "light"`
+  - `primaryColor = "#257de0"` (full's blue)
+  - `backgroundColor = "#ffffff"`
+  - `secondaryBackgroundColor = "#f4f6f9"`
+  - `textColor = "#191919"`
+  - `font = "sans serif"`
+- Charts use Plotly, with hover. A hovered map dot shows: class (display only) · corruption · U · w.
+- Strategy colours are the same as in the report figures (`analyze.strategy_colors()`): one colour per strategy everywhere.
+
+**Showcase pages:**
+- **Map:**
+  - Controls: strategy radio; α slider (coverage only ↔ uncertainty only) with a "reset to equal-potential" button; colour-by radio (corruption type | disease, display only).
+  - Layout: the map on the left (3,000 grey dots, 100 large highlighted picks), and an f(S) / F(S) / ΣU table for each strategy on the right.
+- **Speed race:**
+  - Control: one Run button.
+  - Output: horizontal bars for time, with gain evaluations and f(S) shown next to each; lazy is marked "✓ same value as naive".
+
+**Files:**
+- `src/demo_app.py`: entry point; page config, sidebar, navigation.
+- `src/demo_pages/p1_pool.py` … `p6_results.py`: one file per screen.
+- `src/demo_ui.py`: shared helpers `header()`, `metric_row()`, `takeaway()` and colours.
+- `src/demo_core.py`: the logic (tested; imports no Streamlit).
+- `.streamlit/config.toml`: the theme.
+
+**On stage:**
+- Launch the app before presenting: the first start computes the t-SNE (about 1 minute), and pages switch instantly after that.
+
+#### Rules
+- The selection code is reused unchanged (`src/selection/`, which is still pure NumPy).
+- Labels come only through the oracle:
+  - the map's "colour by disease" option is **display only**, and the app says so;
+  - the default colouring is by corruption type, taken from the manifest.
+- Every random choice in the app (shuffle, sub-instance) uses an explicit `rng`. The buttons advance a seed counter.
+- Heavy steps are cached (`st.cache_data`): image loading, the t-SNE, the strategy picks at the default α. Only naive greedy is slow on stage (about 10 s), and it shows a spinner.
+- Backup: screenshots of every screen and a short screen recording, made before the presentation.
+
+#### Tasks
+- [ ] `demo_core`: load the instance, the t-SNE projection (cached), picks for each strategy, the F / ΣU / f table, the speed race, the small brute-force instance.
+- [ ] Tests for `demo_core`, using a small synthetic instance.
+- [ ] `demo_app` + `demo_pages/` + `demo_ui`: the six screens built on the UI template, with sidebar navigation, a seed selector and presenter mode.
+- [ ] `.streamlit/config.toml` theme.
+- [ ] Add `streamlit` and `plotly` to `requirements.txt`.
+- [ ] Rehearsal: every screen responds in under 1 s except the naive run.
+- [ ] Backup screenshots and recording.
+
+**Done when:** `streamlit run src/demo_app.py` opens all six screens without errors on the laptop, `pytest` passes, and the backup exists.

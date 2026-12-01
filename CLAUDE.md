@@ -2,7 +2,7 @@
 
 Failure-mode-aware active learning: batch selection as **budgeted monotone submodular maximisation**, solved with naive / lazy / stochastic greedy (with a (1 − 1/e) guarantee), applied to PlantVillage tomato leaf-disease images. **The algorithm is the subject; agricultural active learning is the application.**
 
-`plan/BUILD_PLAN.md` is the full spec, divided into Modules 0–11. When anything here seems ambiguous, follow `plan/BUILD_PLAN.md`. If the two conflict, stop and ask.
+`plan/BUILD_PLAN.md` is the full spec, divided into Modules 0–12. When anything here seems ambiguous, follow `plan/BUILD_PLAN.md`. If the two conflict, stop and ask.
 
 ## How to work
 
@@ -51,10 +51,11 @@ src/al_loop.py              one (strategy, seed) run, resumable
 src/exp_approx.py           greedy vs brute-force optimum (CPU)
 src/exp_runtime.py          runtime scaling (CPU)
 src/analyze.py              figures and tables to results/figures/
+src/demo_app.py, demo_pages/, demo_ui.py, demo_core.py   live Streamlit demo (Module 12)
 configs/tiny.yaml           local end-to-end checks
 src/utils/                  config loader, seed helpers
 tests/                      pytest
-plan/BUILD_PLAN.md          full spec, Modules 0–11
+plan/BUILD_PLAN.md          full spec, Modules 0–12
 notebooks/colab_runner.ipynb   thin: clone, install, copy data, call scripts
 data/, results/             gitignored
 ```
@@ -69,6 +70,7 @@ python -m src.al_loop --strategy full --seed 0 --config configs/default.yaml
 python -m src.exp_approx
 python -m src.exp_runtime
 python -m src.analyze
+streamlit run src/demo_app.py                           # live demo (Module 12)
 ```
 
 Strategies: `random`, `random_aug`, `uncertainty`, `coreset`, `instability_topk`, `full` (P1: `full_aug`, `coverage_only`).
@@ -102,5 +104,6 @@ Cut in this order: β/α sweep and ILP check → `coverage_only` → `full_aug` 
 - [x] 7 Algorithm experiments
 - [ ] 8 Colab experiment grid
 - [ ] 9 Analysis and figures
-- [ ] 10 P1 extras
+- [ ] 10 P1 extras — skipped (time; see plan Module 10)
 - [ ] 11 Theory and report
+- [ ] 12 Live demo (Streamlit)
