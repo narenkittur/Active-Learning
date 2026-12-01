@@ -123,7 +123,46 @@ class PoolImages:
         return [self.classes[int(c)] for c in labels]
 
 
-# ---------------------------------------------------------------- screen 1 and 2
+# ---------------------------------------------------------------- screen 1: corruptions
+SHOWCASE_SEVERITIES = (1, 2, 3, 4)
+
+
+def _brightness_seed(darken: bool, start: int) -> int:
+    """First seed >= start whose rng makes brightness() darken (or brighten)."""
+    s = start
+    while (make_rng(s).random() < 0.5) != darken:
+        s += 1
+    return s
+
+
+def corruption_showcase(img: np.ndarray, seed: int = 0) -> list[tuple[str, list[tuple[str, np.ndarray]]]]:
+    """Rows of (row name, [(column caption, image)]) showing every corruption next to the clean image.
+
+    Probing types at severity 1-3 plus the held-out severity 4; then the held-out types (motion blur,
+    Gaussian noise). Brightness is split into its darker and brighter halves so each row reads one way.
+    Each row reuses one corruption seed, so e.g. the occlusion box keeps its place as it grows.
+    """
+    from src.data.corruptions import apply, make_spec
+    base = derive_seed(seed, SAMPLE_KEY, 1)
+    rows = []
+    for name, ctype, s in (("Brightness (darker)", "brightness", _brightness_seed(True, base)),
+                           ("Brightness (brighter)", "brightness", _brightness_seed(False, base)),
+                           ("Blur", "blur", base), ("Occlusion", "occlusion", base)):
+        cells = [("Clean", img)] + [(f"Severity {v}", apply(img, make_spec(ctype, v, s)))
+                                    for v in SHOWCASE_SEVERITIES]
+        rows.append((name, cells))
+    rows.append(("Unseen types", [("Clean", img), ("Motion blur", apply(img, make_spec("motion", 1, base))),
+                                  ("Gaussian noise", apply(img, make_spec("noise", 1, base)))]))
+    return rows
+
+
+def clean_leaf(inst: Instance, seed: int, pick: int = 0) -> int:
+    """Pool position of a clean candidate for the showcase; `pick` is the button's counter."""
+    clean = inst.pool_positions[inst.ctype == "clean"]
+    return int(clean[make_rng(derive_seed(seed, SAMPLE_KEY, 2, pick)).integers(len(clean))])
+
+
+# ---------------------------------------------------------------- screen 1: sample
 def sample_positions(inst: Instance, k: int, seed: int, shuffle: int = 0) -> np.ndarray:
     """k candidate indices for the pool preview; `shuffle` is the button's counter."""
     rng = make_rng(derive_seed(seed, SAMPLE_KEY, shuffle))

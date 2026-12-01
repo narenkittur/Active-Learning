@@ -1,9 +1,9 @@
 [theme]
-base = "light"
-primaryColor = "#257de0"            # "Full (ours)" blue, same as the report figures
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f4f6f9"
-textColor = "#191919"
+base = "dark"
+primaryColor = "#338ced"            # "Full" blue, dark-mode step
+backgroundColor = "#0f1115"
+secondaryBackgroundColor = "#1a1d24"
+textColor = "#e8eaed"
 font = "sans serif"
 
 [browser]

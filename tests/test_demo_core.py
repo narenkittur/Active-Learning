@@ -125,6 +125,24 @@ def test_sample_positions_seeded(inst):
     assert not np.array_equal(a, D.sample_positions(inst, 6, seed=0, shuffle=1))
 
 
+def test_corruption_showcase_rows(dirs, inst):
+    imgs = D.PoolImages(dirs[1])
+    leaf = D.clean_leaf(inst, seed=0, pick=0)
+    assert inst.ctype[np.searchsorted(inst.pool_positions, leaf)] == "clean"
+    assert D.clean_leaf(inst, seed=0, pick=0) == leaf
+    img = imgs.image(leaf)
+    rows = D.corruption_showcase(img, seed=0)
+    names = [r[0] for r in rows]
+    assert names == ["Brightness (darker)", "Brightness (brighter)", "Blur", "Occlusion", "Unseen types"]
+    for name, cells in rows[:-1]:
+        assert [c for c, _ in cells] == ["Clean", "Severity 1", "Severity 2", "Severity 3", "Severity 4"]
+        assert np.array_equal(cells[0][1], img) and all(x.shape == img.shape for _, x in cells)
+        assert all(not np.array_equal(x, img) for _, x in cells[1:]), name
+    dark, bright = rows[0][1][1][1], rows[1][1][1][1]
+    assert dark.mean() < img.mean() < bright.mean()
+    assert [c for c, _ in rows[-1][1]] == ["Clean", "Motion blur", "Gaussian noise"]
+
+
 def test_corruption_counts(inst):
     c = D.corruption_counts(inst)
     assert sum(c.values()) == P and c["clean"] == P // 2
@@ -169,7 +187,11 @@ def test_every_demo_page_runs():
     at = AppTest.from_file(str(REPO_ROOT / "src" / "demo_app.py"), default_timeout=300)
     at.run()
     assert not at.exception
-    for page in ("p1_pool", "p2_scores", "p3_map", "p4_speed", "p5_guarantee", "p6_results"):
-        at.switch_page(f"demo_pages/{page}.py").run()
+    # Each page is run as its own script: AppTest.switch_page cannot match pages that set a custom
+    # url_path, and silently stays on the default page.
+    for page in ("p1_pool", "p2_map", "p3_algorithm", "p4_results"):
+        at = AppTest.from_file(str(REPO_ROOT / "src" / "demo_pages" / f"{page}.py"), default_timeout=300)
+        at.run()
         assert not at.exception, (page, [e.value for e in at.exception])
-        assert len(at.metric) >= 4, page
+        assert len(at.markdown) >= 1, page
+    assert len(at.tabs) == 3  # results page: summary, per corruption, picks

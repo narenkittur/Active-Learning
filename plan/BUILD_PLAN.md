@@ -695,6 +695,20 @@ Problem → Hardness → Algorithm and proofs → Efficient variants and complex
 
 **Order:** Module 12 is built before Module 11, by the user's choice, because the report uses screenshots and results from the demo.
 
+> **Revision after user review (supersedes "Screens" and "UI template" below where they differ).**
+> - **Dark theme.** Colours are the dataviz palette's dark-mode steps, validated on the `#0f1115` surface.
+> - **4 screens, not 6:**
+>   1. **Pool:** metric tiles; a corruption showcase (one clean leaf × brightness darker/brighter, blur and occlusion at severity 1-4, plus the unseen motion blur and noise); then the random sample and the pool contents.
+>   2. **Map:** controls in one row (strategy, α, colour by), with a large full-width map below.
+>   3. **Algorithm:** the speed race, then greedy vs the exact optimum. The old scores and guarantee screens are removed; the guarantee is merged here.
+>   4. **Results:** learning curves for all 6 strategies as the main chart, with a "Training runs" selector; tabs for per-corruption accuracy (interactive) and the Full vs Uncertainty picks.
+> - **Removed:**
+>   - the question lines, takeaway boxes, presenter mode and "How it works"
+>   - the metric tiles on the map, algorithm and results screens
+>   - the side tables, the AULC table, and the static Module 7 figures
+> - "Full (ours)" is shown as "Full".
+> - **Testing:** each page is run as its own script, because `AppTest.switch_page` cannot match pages with a custom `url_path`.
+
 **Files:**
 - `src/demo_core.py`: pure logic, tested; no Streamlit import.
 - `src/demo_app.py`: a thin Streamlit layer.
@@ -795,7 +809,7 @@ Problem → Hardness → Algorithm and proofs → Efficient variants and complex
 - [x] `.streamlit/config.toml` theme.
 - [x] Add `streamlit` and `plotly` to `requirements.txt`.
 - [x] Rehearsal: every screen responds in about 1 s or less, except the naive run (12-17 s, with a spinner).
-- [x] Backup screenshots (`results/demo/screenshots/`).
+- [x] Backup screenshots of the 4 screens (`results/demo/screenshots/`).
 - [ ] Backup screen recording (the user records it).
 
 **Done when:** `streamlit run src/demo_app.py` opens all six screens without errors on the laptop, `pytest` passes, and the backup exists.

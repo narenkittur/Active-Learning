@@ -1,8 +1,8 @@
-"""Shared pieces of the Streamlit demo: cached loaders, page template, colours (Module 12).
+"""Shared pieces of the Streamlit demo: cached loaders, dark chart styling, colours (Module 12).
 
-Every page follows the same template:
-    header(number, title, question) -> metric_row([...]) -> one main visual -> takeaway(text)
-    -> how_it_works(markdown)   (hidden in presenter mode)
+Page layout: header(number, title) -> controls in one bordered row -> one large main visual.
+Colours are the dataviz palette's dark-mode steps (validated on the #0f1115 page surface);
+each strategy keeps its colour on every screen.
 """
 from __future__ import annotations
 
@@ -12,15 +12,19 @@ import numpy as np
 import streamlit as st
 
 from src import demo_core as D
-from src.analyze import LABELS, strategy_colors
 
 REPO = Path(__file__).resolve().parents[1]
 RESULTS, DATA = REPO / "results", REPO / "data"
 FIGURES, DEMO_CACHE = RESULTS / "figures", RESULTS / "demo"
-COLORS = strategy_colors()
-CORRUPTION_COLORS = {"clean": "#b8c0cc", "brightness": "#f2a600", "blur": "#6a4ce2", "occlusion": "#00b894"}
-TEXT_SECONDARY = "#666666"
-PLOT_FONT = dict(family="sans-serif", color="#191919")
+
+# dark-mode categorical slots, fixed per entity
+COLORS = {"full": "#338ced", "uncertainty": "#e76624", "coreset": "#00a888", "random": "#d28e05",
+          "random_aug": "#e24d8b", "instability_topk": "#0aac23"}
+METHOD_COLORS = {"naive": "#338ced", "lazy": "#e76624", "stochastic": "#00a888", "random": "#d28e05"}
+CORRUPTION_COLORS = {"clean": "#8b95a5", "brightness": "#d28e05", "blur": "#9887ef", "occlusion": "#00a888"}
+LABELS = {"random": "Random", "random_aug": "Random + aug", "uncertainty": "Uncertainty", "coreset": "Core-set",
+          "instability_topk": "Instability top-k", "full": "Full"}
+INK, INK_2, GRID, AXIS, SURFACE = "#e8eaed", "#a3a9b3", "#2c313a", "#474d57", "#15181e"
 
 
 def label(strategy: str) -> str:
@@ -30,10 +34,6 @@ def label(strategy: str) -> str:
 # ---------------------------------------------------------------- state
 def seed() -> int:
     return int(st.session_state.get("seed", 0))
-
-
-def presenter() -> bool:
-    return bool(st.session_state.get("presenter", False))
 
 
 def counter(name: str) -> int:
@@ -61,6 +61,11 @@ def pool_image(pool_position: int) -> np.ndarray:
     return images().image(pool_position)
 
 
+@st.cache_data(show_spinner=False)
+def showcase(pool_position: int, seed_: int):
+    return D.corruption_showcase(pool_image(pool_position), seed_)
+
+
 @st.cache_data(show_spinner="Computing the 2-D map (first time only, about 30 s) ...")
 def tsne(seed_: int) -> tuple[np.ndarray, np.ndarray]:
     return D.tsne_coords(instance(seed_), DEMO_CACHE)
@@ -77,23 +82,23 @@ def display_classes(seed_: int) -> list[str]:
     return images().display_classes(instance(seed_).pool_positions)
 
 
-# ---------------------------------------------------------------- page template
+# ---------------------------------------------------------------- layout
 def style() -> None:
-    base = 18 if presenter() else 15
     st.markdown(f"""<style>
-      html, body, [class*="st-"] {{ font-size: {base}px; }}
-      .block-container {{ padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1400px; }}
-      [data-testid="stMetricValue"] {{ font-size: {base + 13}px; }}
-      .demo-q {{ color: {TEXT_SECONDARY}; font-size: {base + 3}px; margin-top: -0.6rem; margin-bottom: 1rem; }}
-      .demo-num {{ color: #257de0; font-weight: 600; }}
-      .demo-cap {{ color: {TEXT_SECONDARY}; font-size: {base - 2}px; line-height: 1.25; }}
+      .block-container {{ padding-top: 2.4rem; padding-bottom: 2.5rem; max-width: 1500px; }}
+      h2 .demo-num {{ color: #338ced; }}
+      h3 {{ margin-top: 0.4rem; }}
+      [data-testid="stImageCaption"], [data-testid="caption"] {{ text-align: center; color: {INK_2};
+                                                                  font-size: 0.85rem; }}
+      [data-testid="stImage"] img {{ border-radius: 6px; }}
+      .row-label {{ font-weight: 600; color: {INK}; }}
+      .col-head {{ text-align: center; font-weight: 600; color: {INK_2}; font-size: 0.9rem; }}
     </style>""", unsafe_allow_html=True)
 
 
-def header(number: int, title: str, question: str) -> None:
+def header(number: int, title: str) -> None:
     style()
     st.markdown(f"## <span class='demo-num'>{number}</span> · {title}", unsafe_allow_html=True)
-    st.markdown(f"<div class='demo-q'>{question}</div>", unsafe_allow_html=True)
 
 
 def metric_row(items: list[tuple]) -> None:
@@ -104,36 +109,33 @@ def metric_row(items: list[tuple]) -> None:
         col.metric(lab, val, help=rest[0] if rest else None, border=True)
 
 
-def takeaway(text: str) -> None:
-    st.info(text, icon=":material/lightbulb:")
+def chart(fig, height: int = 480, legend: str | None = "top"):
+    """Dark, bright chart styling shared by every Plotly figure."""
+    leg = {"top": dict(orientation="h", yanchor="bottom", y=1.01, x=0, xanchor="left"),
+           "bottom": dict(orientation="h", yanchor="top", y=-0.12, x=0.5, xanchor="center")}.get(legend)
+    fig.update_layout(height=height, margin=dict(l=10, r=20, t=50 if legend == "top" else 40, b=10),
+                      font=dict(family="sans-serif", color=INK, size=15),
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor=SURFACE,
+                      legend=dict(**leg, font=dict(size=14), bgcolor="rgba(0,0,0,0)") if leg else None,
+                      showlegend=leg is not None, hoverlabel=dict(font_size=14))
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, linecolor=AXIS, tickfont=dict(color=INK_2, size=13),
+                     title_font=dict(color=INK_2, size=14))
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, linecolor=AXIS, tickfont=dict(color=INK_2, size=13),
+                     title_font=dict(color=INK_2, size=14))
+    return fig
 
 
-def how_it_works(markdown: str) -> None:
-    if presenter():
-        return
-    with st.expander("How it works"):
-        st.markdown(markdown)
-
-
-def caption(text: str) -> None:
-    st.markdown(f"<div class='demo-cap'>{text}</div>", unsafe_allow_html=True)
+def show(fig, height: int = 480, legend: str | None = "top") -> None:
+    st.plotly_chart(chart(fig, height, legend), config={"displayModeBar": False})
 
 
 def image_grid(positions, captions: list[str], cols: int) -> None:
-    columns = st.columns(cols)
-    for i, (p, cap) in enumerate(zip(positions, captions)):
-        with columns[i % cols]:
-            st.image(pool_image(int(p)), width="stretch")
-            caption(cap)
-
-
-def plotly_layout(fig, height: int = 420, legend_below: bool = True):
-    fig.update_layout(height=height, margin=dict(l=10, r=10, t=30, b=10), font=PLOT_FONT,
-                      plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
-                      legend=dict(orientation="h", yanchor="top", y=-0.15, x=0) if legend_below else None)
-    fig.update_xaxes(gridcolor="#e6e6e6", zerolinecolor="#e6e6e6")
-    fig.update_yaxes(gridcolor="#e6e6e6", zerolinecolor="#e6e6e6")
-    return fig
+    """Images in rows of `cols`, each with a centred caption underneath."""
+    positions = list(positions)
+    for start in range(0, len(positions), cols):
+        row = st.columns(cols, gap="small")
+        for col, p, cap in zip(row, positions[start:start + cols], captions[start:start + cols]):
+            col.image(pool_image(int(p)), caption=cap, width="stretch")
 
 
 def missing_files() -> list[str]:
