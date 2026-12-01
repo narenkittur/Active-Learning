@@ -16,7 +16,7 @@ def test_parse_epoch_line_matches_train_log_format():
     from tests.conftest import REPO_ROOT
 
     mcfg = load_config(REPO_ROOT / "configs" / "default.yaml",
-                       ["model.epochs=2", "model.batch_size=4", "model.freeze=all"]).model
+                       ["model.epochs=2", "model.batch_size=4", "model.freeze=all", "model.min_steps=null"]).model
     imgs = make_rng(0).integers(0, 256, size=(6, 64, 64, 3), dtype=np.uint8)
     ds = ImageSet(imgs, np.arange(6), [C.clean_spec()] * 6, np.arange(6) % 3, train=True, aug_seed=0, size=64)
     lines = []

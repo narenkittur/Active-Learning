@@ -610,11 +610,31 @@ Fitted log-log slopes, time: naive 2.49, lazy 1.69, stochastic 1.82; gain evalua
 8. Qualitative: a grid of 16 images selected by `full` vs `uncertainty` in round 1.
 
 #### Tasks
-- [ ] AULC computed with the trapezoid rule over `n_labeled`, normalised by the label range.
-- [ ] Tables exported as both CSV and LaTeX/Markdown.
-- [ ] Runs entirely from the CSVs and saved selections, no GPU needed.
+- [x] AULC computed with the trapezoid rule over `n_labeled`, normalised by the label range.
+- [x] Tables exported as both CSV and LaTeX/Markdown.
+- [x] Runs entirely from the CSVs and saved selections, no GPU needed.
+- [ ] Re-run `python -m src.analyze` once seed 2 is on the laptop (final 3-seed figures).
 
 **Done when:** all 8 outputs are saved in `results/figures/`.
+
+#### Implementation notes
+- `python -m src.analyze` writes all 8 outputs. Runs with missing rounds are left out of AULC and listed.
+- Extra tables answer hypothesis A.2 directly: `paired_diff` (AULC of `full` minus each baseline, per seed: mean ± std, and how many seeds `full` wins) and `final_round` (last-round accuracy, with the ceiling).
+- Output 3 is a dot-and-whisker chart rather than bars: the accuracies sit between 60 and 95 %, and a bar must start at zero, which would hide the differences.
+- `random` and `random_aug` draw identical batches (same selection seed), so their corrupted-share lines overlap. This is expected: only training differs.
+- The qualitative grid uses the first batch (`selected/*_r0.json`): both strategies score it with the same round-0 model, so only the selection rule differs. Class names come through the oracle.
+
+#### Interim results (seeds 0 and 1, `test_mixed` AULC, %)
+| Strategy | AULC | full − strategy (pts) | full wins |
+|---|---|---|---|
+| Full (ours) | 86.2 ± 0.5 | — | — |
+| Uncertainty | 85.6 ± 0.2 | 0.62 ± 0.67 | 2/2 |
+| Random + aug | 85.4 ± 0.6 | 0.81 ± 1.14 | 2/2 |
+| Core-set | 84.9 ± 0.2 | 1.34 ± 0.67 | 2/2 |
+| Random | 83.2 ± 0.0 | 3.01 ± 0.49 | 2/2 |
+| Instability top-k | 81.2 ± 0.3 | 5.01 ± 0.19 | 2/2 |
+
+Ceiling (all 3,100 labels): 96.0 % on `test_mixed`. On the held-out `noise` test set, `full` is the lowest at the final round (63 %), level with `random`: a limitation to report.
 
 ---
 
