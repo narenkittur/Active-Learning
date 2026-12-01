@@ -631,14 +631,18 @@ Fitted log-log slopes, time: naive 2.49, lazy 1.69, stochastic 1.82; gain evalua
 - The qualitative grid uses the first batch (`selected/*_r0.json`): both strategies score it with the same round-0 model, so only the selection rule differs. Class names come through the oracle.
 
 #### Interim results (seeds 0 and 1, `test_mixed` AULC, %)
-| Strategy | AULC | full − strategy (pts) | full wins |
+With 2 seeds the tables give the mean followed by both seed values; a std from two numbers is unreliable. With 3 or more seeds they switch to mean ± std automatically (`MIN_SEEDS_FOR_STD` in `src/analyze.py`).
+
+| Strategy | AULC: mean (seed values) | full − strategy (pts) | full wins |
 |---|---|---|---|
-| Full (ours) | 86.2 ± 0.5 | — | — |
-| Uncertainty | 85.6 ± 0.2 | 0.62 ± 0.67 | 2/2 |
-| Random + aug | 85.4 ± 0.6 | 0.81 ± 1.14 | 2/2 |
-| Core-set | 84.9 ± 0.2 | 1.34 ± 0.67 | 2/2 |
-| Random | 83.2 ± 0.0 | 3.01 ± 0.49 | 2/2 |
-| Instability top-k | 81.2 ± 0.3 | 5.01 ± 0.19 | 2/2 |
+| Full (ours) | 86.2 (85.9, 86.6) | — | — |
+| Uncertainty | 85.6 (85.5, 85.8) | 0.62 (0.15, 1.10) | 2/2 |
+| Random + aug | 85.4 (85.0, 85.9) | 0.81 (0.01, 1.62) | 2/2 |
+| Core-set | 84.9 (84.8, 85.0) | 1.34 (0.86, 1.81) | 2/2 |
+| Random | 83.2 (83.2, 83.2) | 3.01 (2.66, 3.36) | 2/2 |
+| Instability top-k | 81.2 (81.0, 81.5) | 5.01 (4.87, 5.14) | 2/2 |
+
+The per-test-set AULC table also shows that `random_aug` is the best strategy on blur, occlusion, sev4 and motion. This is expected, because corruption augmentation trains directly for these conditions, and it should be discussed in the report.
 
 Ceiling (all 3,100 labels): 96.0 % on `test_mixed`. On the held-out `noise` test set, `full` is the lowest at the final round (63 %), level with `random`: a limitation to report.
 

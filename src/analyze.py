@@ -6,7 +6,7 @@
 Reads results/metrics/*.csv, results/selected/*.json and data/manifest.json (and, for the
 image grid, data/images.npy plus class names through the oracle). Writes to results/figures/:
 
-  1  learning_curves.png, learning_curves_demo.png    test_mixed accuracy vs labels, mean ± std
+  1  learning_curves.png, learning_curves_demo.png    test_mixed accuracy vs labels, mean + spread
   2  aulc_table.{csv,md,tex}                           AULC, every strategy x test set
      aulc_per_seed.csv, paired_diff.{csv,md,tex}       full minus each baseline (hypothesis A.2)
      final_round.{csv,md,tex}                          accuracy at the last round (+ ceiling)
@@ -20,6 +20,10 @@ image grid, data/images.npy plus class names through the oracle). Writes to resu
 
 AULC = trapezoid area under accuracy vs n_labeled, divided by the label range, so it is a mean
 accuracy on the same 0-1 scale. Runs with missing rounds are left out of AULC and reported.
+
+Spread over seeds: with >= 3 seeds, mean ± sample std; with 2 seeds, the mean followed by both
+seed values, e.g. '86.2 (85.9, 86.6)', because a std from two numbers is unreliable. Figure
+bands and whiskers follow the same rule (± std, or the range of the two seeds).
 """
 from __future__ import annotations
 
@@ -40,6 +44,7 @@ TEST_SETS = ["test_clean", "test_mixed", "test_brightness", "test_blur", "test_o
              "test_sev4", "test_motion", "test_noise"]
 CONDITIONS = ["test_brightness", "test_blur", "test_occlusion", "test_sev4", "test_motion", "test_noise"]
 PRIMARY = "test_mixed"
+MIN_SEEDS_FOR_STD = 3  # fewer seeds: report the seed values, not a std
 SHORT_CLASS = {"Spider_mites Two-spotted_spider_mite": "Spider mites", "Tomato_Yellow_Leaf_Curl_Virus": "Yellow leaf curl",
                "Tomato_mosaic_virus": "Mosaic virus"}
 MARKERS = {"random": "o", "random_aug": "s", "uncertainty": "^", "coreset": "D",
@@ -121,16 +126,18 @@ def aulc_per_seed(al: pd.DataFrame) -> pd.DataFrame:
 
 
 def mean_std(df: pd.DataFrame, keys: list[str], value: str) -> pd.DataFrame:
-    """mean, sample std (NaN for one seed) and n over seeds."""
+    """mean, sample std (NaN for one seed), n, and min / max (lo, hi) over seeds."""
     g = df.groupby(keys)[value]
-    return pd.DataFrame({"mean": g.mean(), "std": g.std(ddof=1), "n": g.count()}).reset_index()
+    return pd.DataFrame({"mean": g.mean(), "std": g.std(ddof=1), "n": g.count(),
+                         "lo": g.min(), "hi": g.max()}).reset_index()
 
 
 def paired_diff(per_seed: pd.DataFrame, ours: str = "full") -> pd.DataFrame:
     """Per test set: AULC(ours) - AULC(baseline) over seeds both have; mean, std, wins."""
     wide = per_seed.pivot_table(index=["test_set", "seed"], columns="strategy", values="aulc")
     if ours not in wide.columns:
-        return pd.DataFrame(columns=["baseline", "test_set", "mean_diff", "std_diff", "wins", "n"])
+        return pd.DataFrame(columns=["baseline", "test_set", "mean_diff", "std_diff", "lo_diff", "hi_diff",
+                                     "wins", "n"])
     rows = []
     for base in ordered(wide.columns):
         if base == ours:
@@ -143,6 +150,7 @@ def paired_diff(per_seed: pd.DataFrame, ours: str = "full") -> pd.DataFrame:
                 continue
             rows.append({"baseline": base, "test_set": t, "mean_diff": d.mean(),
                          "std_diff": d.std(ddof=1) if len(d) > 1 else np.nan,
+                         "lo_diff": d.min(), "hi_diff": d.max(),
                          "wins": int((d > 0).sum()), "n": len(d)})
     return pd.DataFrame(rows)
 
@@ -185,6 +193,26 @@ def fmt_pm(mean: float, std: float, scale: float = 100, digits: int = 1, pm: str
     return f"{mean * scale:.{digits}f} {pm} {std * scale:.{digits}f}"
 
 
+def fmt_stat(mean: float, std: float, n: int, lo: float, hi: float, scale: float = 100, digits: int = 1,
+             pm: str = "±") -> str:
+    """>= MIN_SEEDS_FOR_STD seeds: 'mean ± std'; 2 seeds: 'mean (seed values)'; 1 seed: 'mean'."""
+    if pd.isna(mean):
+        return ""
+    if n >= MIN_SEEDS_FOR_STD:
+        return fmt_pm(mean, std, scale, digits, pm)
+    if n == 2:
+        return f"{mean * scale:.{digits}f} ({lo * scale:.{digits}f}, {hi * scale:.{digits}f})"
+    return f"{mean * scale:.{digits}f}"
+
+
+def spread_note(n: int) -> str:
+    if n >= MIN_SEEDS_FOR_STD:
+        return f"Mean ± sample std over {n} seeds."
+    if n == 2:
+        return "Mean over 2 seeds, followed by the two seed values (lower, higher)."
+    return "One seed."
+
+
 def to_markdown(table: pd.DataFrame) -> str:
     cols = list(table.columns)
     lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
@@ -206,23 +234,28 @@ def to_latex(table: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
-def export_table(table: pd.DataFrame, out_dir: Path, stem: str) -> list[Path]:
+def export_table(table: pd.DataFrame, out_dir: Path, stem: str, note: str | None = None) -> list[Path]:
+    """CSV + Markdown + LaTeX; the optional note goes under the Markdown table and as a LaTeX comment."""
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = [out_dir / f"{stem}.csv", out_dir / f"{stem}.md", out_dir / f"{stem}.tex"]
     table.to_csv(paths[0], index=False)
-    paths[1].write_text(to_markdown(table), encoding="utf-8")
-    paths[2].write_text(to_latex(table), encoding="utf-8")
+    paths[1].write_text(to_markdown(table) + (f"\n{note}\n" if note else ""), encoding="utf-8")
+    paths[2].write_text((f"% {note}\n" if note else "") + to_latex(table), encoding="utf-8")
     return paths
 
 
 def aulc_wide(summary: pd.DataFrame) -> pd.DataFrame:
-    """Strategy rows x test-set columns of 'mean ± std' (percent)."""
+    """Strategy rows x test-set columns of mean + spread (percent; see fmt_stat)."""
     rows = []
     for s in ordered(summary.strategy):
         sub = summary[summary.strategy == s].set_index("test_set")
         row = {"strategy": LABELS.get(s, s)}
         for t in TEST_SETS:
-            row[short(t)] = fmt_pm(sub.loc[t, "mean"], sub.loc[t, "std"]) if t in sub.index else ""
+            if t in sub.index:
+                r = sub.loc[t]
+                row[short(t)] = fmt_stat(r["mean"], r["std"], int(r["n"]), r["lo"], r["hi"])
+            else:
+                row[short(t)] = ""
         row["seeds"] = int(sub["n"].max())
         rows.append(row)
     return pd.DataFrame(rows)
@@ -247,9 +280,14 @@ def plot_learning_curves(al: pd.DataFrame, ceiling: pd.DataFrame, strategies: li
     ends = []
     for s in strategies:
         sub = stats[stats.strategy == s].sort_values("n_labeled")
-        x, m, sd = sub.n_labeled.to_numpy(), sub["mean"].to_numpy() * 100, sub["std"].to_numpy() * 100
-        if np.isfinite(sd).any():
-            ax.fill_between(x, m - np.nan_to_num(sd), m + np.nan_to_num(sd), color=colors[s], alpha=0.14, lw=0)
+        x, m = sub.n_labeled.to_numpy(), sub["mean"].to_numpy() * 100
+        if n_seeds >= MIN_SEEDS_FOR_STD:
+            sd = np.nan_to_num(sub["std"].to_numpy() * 100)
+            low, high = m - sd, m + sd
+        else:
+            low, high = sub["lo"].to_numpy() * 100, sub["hi"].to_numpy() * 100
+        if n_seeds > 1:
+            ax.fill_between(x, low, high, color=colors[s], alpha=0.14, lw=0)
         ax.plot(x, m, color=colors[s], **marker_kw(s), label=LABELS[s], lw=2.6 if s == "full" else 2.0, zorder=3)
         ends.append([s, x[-1], m[-1]])
     if direct and ends:  # direct labels at the right end, nudged apart
@@ -269,8 +307,8 @@ def plot_learning_curves(al: pd.DataFrame, ceiling: pd.DataFrame, strategies: li
     ax.set_xticks(sorted(stats.n_labeled.unique()))
     ax.set_xlabel("Labelled images")
     ax.set_ylabel(f"Accuracy on {short(test_set)} test set (%)")
-    band = "mean ± std" if n_seeds > 1 else "one seed"
-    ax.set_title(f"Learning curves ({band}, {n_seeds} seed{'s' if n_seeds > 1 else ''})", loc="left")
+    band = {1: "one seed", 2: "mean of 2 seeds, band spans both"}.get(n_seeds, f"mean ± std, {n_seeds} seeds")
+    ax.set_title(f"Learning curves ({band})", loc="left")
     if direct:
         ax.set_xlim(right=ax.get_xlim()[1] + (ax.get_xlim()[1] - ax.get_xlim()[0]) * 0.18)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=min(len(strategies), 3))
@@ -289,13 +327,20 @@ def plot_per_condition(final: pd.DataFrame, ceiling: pd.DataFrame, path: Path) -
     step = width / max(len(strategies), 1)
     for j, s in enumerate(strategies):
         sub = final[final.strategy == s].set_index("test_set")
-        xs, ms, sds = [], [], []
+        xs, ms, below, above = [], [], [], []
         for i, t in enumerate(CONDITIONS):
             if t in sub.index:
+                r = sub.loc[t]
+                m = r["mean"] * 100
                 xs.append(i - width / 2 + step * (j + 0.5))
-                ms.append(sub.loc[t, "mean"] * 100)
-                sds.append(np.nan_to_num(sub.loc[t, "std"] * 100))
-        ax.errorbar(xs, ms, yerr=sds, fmt="none", ecolor=colors[s], elinewidth=1.2, zorder=2)
+                ms.append(m)
+                if r["n"] >= MIN_SEEDS_FOR_STD:
+                    below.append(np.nan_to_num(r["std"] * 100))
+                    above.append(below[-1])
+                else:  # whisker = range of the seeds (zero for one seed)
+                    below.append(m - r["lo"] * 100)
+                    above.append(r["hi"] * 100 - m)
+        ax.errorbar(xs, ms, yerr=[below, above], fmt="none", ecolor=colors[s], elinewidth=1.2, zorder=2)
         ax.plot(xs, ms, ls="none", color=colors[s], **marker_kw(s, 7.5), label=LABELS[s], zorder=3)
     for i, t in enumerate(CONDITIONS):
         cs = ceiling[ceiling.test_set == t]
@@ -309,8 +354,10 @@ def plot_per_condition(final: pd.DataFrame, ceiling: pd.DataFrame, path: Path) -
     ax.set_xlim(-0.5, len(CONDITIONS) - 0.5)
     ax.set_ylabel("Accuracy at the final round (%)")
     n_lab = int(final.n_labeled.max()) if "n_labeled" in final else None
-    ax.set_title(f"Accuracy per corruption at {n_lab} labels (mean ± std over seeds)" if n_lab
-                 else "Accuracy per corruption at the final round", loc="left")
+    n_seeds = int(final["n"].max())
+    spread = {1: "one seed", 2: "mean of 2 seeds, whiskers span both"}.get(n_seeds, f"mean ± std, {n_seeds} seeds")
+    ax.set_title(f"Accuracy per corruption at {n_lab} labels ({spread})" if n_lab
+                 else f"Accuracy per corruption at the final round ({spread})", loc="left")
     ax.axvline(2.5, color="#b3b3b3", lw=1.2, zorder=0)
     ax.set_xlabel("probing corruptions, sev 1-3 (used for scoring)          |          "
                   "held-out corruptions (never used for scoring or training)", fontsize=9, color="#666666")
@@ -418,15 +465,20 @@ def analyze(results_dir: Path, data_dir: Path, out_dir: Path, images: bool = Tru
     per_seed = aulc_per_seed(al)
     per_seed.to_csv(out_dir / "aulc_per_seed.csv", index=False)
     summary = mean_std(per_seed, ["strategy", "test_set"], "aulc")
-    made["aulc_table"] = export_table(aulc_wide(summary), out_dir, "aulc_table")
+    n_seeds = int(summary["n"].max())
+    made["aulc_table"] = export_table(aulc_wide(summary), out_dir, "aulc_table",
+                                      note=f"AULC (%), normalised by the label range. {spread_note(n_seeds)}")
     pdiff = paired_diff(per_seed)
     if not pdiff.empty:
         pd_table = pdiff[pdiff.test_set == PRIMARY].assign(
             baseline=lambda d: d.baseline.map(lambda s: LABELS.get(s, s)),
-            **{"full − baseline (AULC pts)": lambda d: [fmt_pm(m, s, digits=2) for m, s in zip(d.mean_diff, d.std_diff)],
+            **{"full − baseline (AULC pts)": lambda d: [fmt_stat(m, s, n, lo, hi, digits=2) for m, s, n, lo, hi in
+                                                       zip(d.mean_diff, d.std_diff, d.n, d.lo_diff, d.hi_diff)],
                "full wins": lambda d: [f"{w}/{n}" for w, n in zip(d.wins, d.n)]},
         )[["baseline", "full − baseline (AULC pts)", "full wins"]]
-        made["paired_diff"] = export_table(pd_table, out_dir, "paired_diff")
+        made["paired_diff"] = export_table(pd_table, out_dir, "paired_diff",
+                                           note=f"AULC of full minus the baseline on {short(PRIMARY)}, in "
+                                                f"percentage points, paired by seed. {spread_note(n_seeds)}")
         pdiff.to_csv(out_dir / "paired_diff_all_tests.csv", index=False)
 
     R = int(al["round"].max())
@@ -437,7 +489,9 @@ def analyze(results_dir: Path, data_dir: Path, out_dir: Path, images: bool = Tru
     if not ceiling.empty:
         cs = mean_std(ceiling, ["strategy", "test_set"], "accuracy")
         fin_tab = pd.concat([fin_tab, aulc_wide(cs)], ignore_index=True)
-    made["final_round"] = export_table(fin_tab, out_dir, "final_round")
+    made["final_round"] = export_table(fin_tab, out_dir, "final_round",
+                                       note=f"Accuracy (%) at the final round; ceiling = all labels. "
+                                            f"{spread_note(n_seeds)}")
 
     # 3 per-condition final round
     made["per_condition"] = [plot_per_condition(final, ceiling, out_dir / "per_condition_final.png")]
@@ -485,14 +539,15 @@ def analyze(results_dir: Path, data_dir: Path, out_dir: Path, images: bool = Tru
         log(f"skipped qualitative grid: {data_dir / 'images.npy'} not found")
 
     # console summary
-    log(f"\nAULC on {PRIMARY} (mean +/- std over seeds, %):")
+    log(f"\nAULC on {PRIMARY} (%). {spread_note(n_seeds).replace('±', '+/-')}")
     prim = summary[summary.test_set == PRIMARY].sort_values("mean", ascending=False)
     for _, r in prim.iterrows():
-        log(f"  {LABELS.get(r.strategy, r.strategy):18s} {fmt_pm(r['mean'], r['std'], pm='+/-'):>13s}   (n={r.n})")
+        log(f"  {LABELS.get(r.strategy, r.strategy):18s} "
+            f"{fmt_stat(r['mean'], r['std'], int(r.n), r.lo, r.hi, pm='+/-'):>18s}")
     if not pdiff.empty:
         log(f"full minus each baseline, AULC on {PRIMARY} (percentage points):")
         for _, r in pdiff[pdiff.test_set == PRIMARY].iterrows():
-            log(f"  vs {LABELS.get(r.baseline, r.baseline):18s} {fmt_pm(r.mean_diff, r.std_diff, digits=2, pm='+/-'):>15s}"
+            log(f"  vs {LABELS.get(r.baseline, r.baseline):18s} {fmt_stat(r.mean_diff, r.std_diff, int(r.n), r.lo_diff, r.hi_diff, digits=2, pm='+/-'):>20s}"
                 f"   full better in {r.wins}/{r.n} seeds")
     log(f"\nsaved to {out_dir}: " + ", ".join(sorted({p.name for ps in made.values() for p in ps})))
     return made

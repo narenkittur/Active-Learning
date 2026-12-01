@@ -122,6 +122,20 @@ def test_fmt_and_table_export(tmp_path):
     assert r"instability\_topk" in t and r"$\pm$" in t and r"\toprule" in t
 
 
+def test_fmt_stat_switches_on_number_of_seeds():
+    assert A.fmt_stat(0.862, 0.005, 3, 0.85, 0.87) == "86.2 ± 0.5"
+    assert A.fmt_stat(0.862, 0.005, 2, 0.859, 0.866) == "86.2 (85.9, 86.6)"
+    assert A.fmt_stat(0.862, np.nan, 1, 0.862, 0.862) == "86.2"
+    assert A.fmt_stat(np.nan, np.nan, 0, np.nan, np.nan) == ""
+    assert "2 seeds" in A.spread_note(2) and "std" in A.spread_note(3)
+
+
+def test_mean_std_reports_range():
+    df = pd.DataFrame({"k": ["a", "a", "b"], "v": [0.2, 0.6, 0.5]})
+    r = A.mean_std(df, ["k"], "v").set_index("k")
+    assert r.loc["a", "lo"] == 0.2 and r.loc["a", "hi"] == 0.6 and r.loc["b", "n"] == 1
+
+
 def test_ordered_keeps_plan_order_and_appends_unknown():
     assert A.ordered(["full", "zzz", "random"]) == ["random", "full", "zzz"]
 
@@ -145,6 +159,10 @@ def test_analyze_end_to_end(results, tmp_path):
     assert any("coreset seed 0" in line for line in logs)
     aulc = pd.read_csv(out / "aulc_table.csv")
     assert list(aulc.strategy) == ["Random", "Full (ours)"]
+    assert aulc.set_index("strategy").loc["Random", "mixed"] == "70.5 (70.0, 71.0)"  # 2 seeds: seed values
+    assert "two seed values" in (out / "aulc_table.md").read_text(encoding="utf-8")
+    pdt = pd.read_csv(out / "paired_diff.csv")
+    assert pdt.iloc[0]["full − baseline (AULC pts)"] == "6.25 (6.25, 6.25)" and pdt.iloc[0]["full wins"] == "2/2"
     final = pd.read_csv(out / "final_round.csv")
     assert final.strategy.iloc[-1] == "Ceiling" and final["mixed"].iloc[-1] == "95.0"
     share = pd.read_csv(out / "corrupted_share.csv").groupby("strategy").corrupted.mean()
